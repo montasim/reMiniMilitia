@@ -1,3 +1,4 @@
+import type { Preferences } from "./preferences";
 // Lightweight procedural sound design. Reuse one noise sample across all effects.
 let context: AudioContext | undefined, noise: AudioBuffer;
 export function unlock() {
@@ -45,17 +46,20 @@ function pulse(
   src.start(t);
   src.stop(t + len + 0.02);
 }
-export function clickSound() {
+export function clickSound(p: Preferences) {
+  const gain = (p.master * p.effects) / 10000;
+  if (!gain) return;
   const a = unlock();
   if (!a) return;
-  pulse(a, a.destination, "triangle", 470, 840, 0.084, 0.11);
-  pulse(a, a.destination, "noise", 2500, 620, 0.06, 0.14);
+  pulse(a, a.destination, "triangle", 470, 840, 0.084, 0.11 * gain);
+  pulse(a, a.destination, "noise", 2500, 620, 0.06, 0.14 * gain);
 }
-export function soundtrack(enabled: boolean) {
-  const a = enabled ? unlock() : undefined;
+export function soundtrack(p: Preferences) {
+  const a = p.sound ? unlock() : undefined;
   if (!a) return;
   const bus = a.createGain(),
     limit = a.createDynamicsCompressor();
+  bus.gain.value = p.master / 100;
   bus.connect(limit).connect(a.destination);
   const jet = a.createBufferSource(),
     filter = a.createBiquadFilter(),
@@ -63,7 +67,7 @@ export function soundtrack(enabled: boolean) {
   jet.buffer = noise;
   jet.loop = true;
   filter.type = "lowpass";
-  filter.frequency.value = 700;
+  filter.frequency.value = 520;
   power.gain.value = 0;
   jet.connect(filter).connect(power).connect(bus);
   jet.start();
@@ -73,7 +77,7 @@ export function soundtrack(enabled: boolean) {
   wind.buffer = noise;
   wind.loop = true;
   breeze.frequency.value = 330;
-  air.gain.value = 0.035;
+  air.gain.value = (0.035 * p.ambience) / 100;
   wind.connect(breeze).connect(air).connect(bus);
   wind.start();
   let active = false;
@@ -81,17 +85,32 @@ export function soundtrack(enabled: boolean) {
     thrust(on: boolean, vy: number) {
       if (on !== active) {
         active = on;
-        power.gain.setTargetAtTime(on ? 0.24 : 0, a.currentTime, 0.045);
-        if (on) pulse(a, bus, "triangle", 64, 155, 0.34, 0.12);
+        power.gain.setTargetAtTime(
+          on ? (0.075 * p.jet) / 100 : 0,
+          a.currentTime,
+          0.06,
+        );
+        if (on && p.jet)
+          pulse(a, bus, "triangle", 64, 155, 0.34, (0.045 * p.jet) / 100);
       }
       if (on)
-        filter.frequency.setTargetAtTime(800 - vy * 0.95, a.currentTime, 0.075);
+        filter.frequency.setTargetAtTime(550 - vy * 0.55, a.currentTime, 0.075);
     },
     play(
-      kind: "fire" | "rock" | "hit" | "burst" | "land" | "step" | "spawn",
+      kind:
+        | "fire"
+        | "rock"
+        | "hit"
+        | "burst"
+        | "land"
+        | "step"
+        | "spawn"
+        | "collect"
+        | "reload",
       pan = 0,
       level = 1,
     ) {
+      level *= p.effects / 100;
       if (level < 0.02) return;
       const out = a.createStereoPanner();
       out.pan.value = Math.max(-1, Math.min(1, pan));
@@ -131,6 +150,14 @@ export function soundtrack(enabled: boolean) {
         case "step":
           fx("noise", 920 * r, 250, 0.115, 0.21);
           fx("sine", 110 * r, 60, 0.09, 0.08);
+          break;
+        case "collect":
+          fx("sine", 590, 870, 0.11, 0.085);
+          fx("sine", 980, 1260, 0.14, 0.055, 0.07);
+          break;
+        case "reload":
+          fx("triangle", 390, 630, 0.066, 0.07);
+          fx("triangle", 700, 950, 0.08, 0.06, 0.08);
           break;
         case "spawn":
           for (let i = 0; i < 3; i++)

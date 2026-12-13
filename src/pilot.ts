@@ -1,3 +1,5 @@
+import { icon, icons } from "./cavern";
+import { models, reloadTime } from "./loot";
 import { reach, shoulder, type Player } from "./game";
 type Pen = CanvasRenderingContext2D;
 const sleeves = [
@@ -13,6 +15,7 @@ const sleeves = [
 export function drawPilot(
   c: Pen,
   sheet: HTMLImageElement,
+  atlas: HTMLImageElement,
   p: Player,
   now: number,
   stride: number,
@@ -33,6 +36,19 @@ export function drawPilot(
   const hip = 24 - (feet - split) * scale;
   c.save();
   c.translate(p.x, p.y);
+  if (p.shield) {
+    c.save();
+    c.strokeStyle = "#80caff";
+    c.lineWidth = 2;
+    c.shadowBlur = 10;
+    c.shadowColor = "#167fff";
+    c.fillStyle = "#2677ff2b";
+    c.beginPath();
+    c.arc(0, 0, 37 + Math.sin(now * 0.005), 0, 7);
+    c.fill();
+    c.stroke();
+    c.restore();
+  }
   if (p.safe) {
     c.strokeStyle = "#c3ffff";
     c.lineWidth = 1.4;
@@ -105,9 +121,13 @@ export function drawPilot(
   // Draw the forearm along the simulation ray. Recoil translates along this axis only.
   c.save();
   c.translate(0, shoulder);
-  c.rotate(p.a);
+  c.rotate(
+    p.magazine || p.reloading
+      ? p.a + dir * 0.7 * Math.sin((Math.PI * p.reloading) / reloadTime)
+      : Math.PI / 2,
+  );
   c.scale(1, dir);
-  c.translate(-Math.max(0, p.cd - 0.09) * 38, 0);
+  c.translate(-Math.max(0, p.cd - models[p.model].delay + 0.07) * 38, 0);
   function plate(
     x: number,
     y: number,
@@ -125,28 +145,26 @@ export function drawPilot(
     c.fill();
     if (border) c.stroke();
   }
-  const glow = local ? "#3efaff" : "#ff8c45";
+  const glow = models[p.model].color;
   plate(-4, -3, 14, 10, sleeves[p.skin], 1.6, 5);
   plate(4, 0, 13, 8, "#30455b", 1.5, 4);
-  plate(13, -5, reach - 15, 10, "#ecf3e6");
-  plate(27, -5, 6, 10, "#455b6f");
-  plate(29, -3, 3, 6, glow, 0);
-  plate(15, -3, 10, 4, "#0d3046", 1);
-  plate(17, -2, 7, 1.8, glow, 0);
-  plate(10, 1, 8, 8, "#37485e", 1.6, 3);
-  plate(11, 2, 5, 2, "#97aab5", 0);
-  if (p.cd > 0.108) {
-    c.fillStyle = "#fffad3";
-    c.shadowColor = glow;
-    c.shadowBlur = 9;
-    c.beginPath();
-    c.moveTo(reach, -4);
-    c.lineTo(reach + 13, 0);
-    c.lineTo(reach, 4);
-    c.fill();
+  if (p.magazine || p.reloading) {
+    icon(c, atlas, icons[p.model], 9, -10, 26, 23);
+    plate(10, 1, 8, 8, "#37485e", 1.6, 3);
+    plate(11, 2, 5, 2, "#97aab5", 0);
+    if (p.cd > models[p.model].delay - 0.052) {
+      c.fillStyle = "#fffad3";
+      c.shadowColor = glow;
+      c.shadowBlur = 9;
+      c.beginPath();
+      c.moveTo(reach, -4);
+      c.lineTo(reach + 13, 0);
+      c.lineTo(reach, 4);
+      c.fill();
+    }
   }
   c.restore();
-  const y = p.y < 60 ? 43 : -39;
+  const y = -39;
   c.font = '900 italic 16px "Barlow Condensed", sans-serif';
   c.textAlign = "center";
   c.lineWidth = 4;

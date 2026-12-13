@@ -1,24 +1,103 @@
-export const W = 1720,
-  H = 930;
+import {
+  capacity,
+  models,
+  type Model,
+  reloadTime,
+  reserveLimit,
+  supplies,
+  replenish,
+} from "./loot.ts";
+export const movement = {
+  horizontal: 230,
+  rise: 290,
+  fall: 455,
+  thrust: 860,
+  gravity: 790,
+  dive: 1350,
+  lift: 1090,
+} as const;
+export const W = 5360,
+  H = 1420;
+export const waters = [
+  [445, 720, 868, 22],
+  [1960, 2235, 868, 22],
+  [3190, 3530, 868, 25],
+  [4470, 4810, 868, 25],
+  [0, W, 1320, 19],
+];
+export const vents = [
+  [865, 629],
+  [1815, 629],
+  [3140, 552],
+  [4350, 655],
+];
+export const deck = 868,
+  ceiling = 970;
+export const bridges = [
+  [0, deck, 250],
+  [420, deck, 830],
+  [1430, deck, 830],
+  [2430, deck, 465],
+  [3080, deck, 830],
+  [4110, deck, 830],
+  [5110, deck, 250],
+];
 export const ledges = [
-  [0, 868, W],
+  [0, 1320, W],
   [0, 625, 285],
-  [1435, 625, 285],
-  [350, 730, 275],
-  [1095, 730, 275],
-  [690, 555, 340],
+  [2395, 625, 285],
+  [395, 730, 230],
+  [2055, 730, 230],
+  [1170, 555, 340],
   [205, 425, 300],
-  [1215, 425, 300],
+  [2175, 425, 300],
   [530, 265, 215],
-  [975, 265, 215],
+  [1935, 265, 215],
   [0, 215, 130],
-  [1590, 215, 130],
+  [5230, 215, 130],
+  [765, 340, 245],
+  [1670, 340, 245],
+  [1190, 180, 300],
+  [760, 629, 225],
+  [1695, 629, 225],
+  [2590, 192, 180],
+  [2820, 422, 220],
+  [3030, 552, 236],
+  [3250, 295, 230],
+  [3375, 705, 196],
+  [3550, 485, 250],
+  [3790, 190, 310],
+  [3870, 648, 275],
+  [4140, 365, 236],
+  [4250, 655, 230],
+  [4520, 180, 255],
+  [4610, 505, 278],
+  [4820, 730, 180],
+  [5075, 625, 285],
+  [5010, 315, 174],
+  [392, -205, 220],
+  [1045, -430, 310],
+  [1580, -125, 224],
+  [2150, -360, 280],
+  [2750, -560, 308],
+  [3350, -245, 202],
+  [4060, -510, 250],
+  [4850, -180, 271],
+  ...bridges,
+  [0, 1140, 238],
+  [2442, 1140, 238],
+  [1186, 1110, 308],
+  [3120, 1130, 310],
+  [3700, 1100, 205],
+  [4390, 1165, 296],
+  [5110, 1130, 250],
 ];
 // Use a tapered lower hull matching the island's rocky silhouette.
 export function underside([left, top, width]: number[], x: number, radius = 0) {
   const inset = Math.min(x - left, left + width - x);
   if (inset <= -radius + 1e-6) return -Infinity;
   if (width === W) return H;
+  if (top === deck) return ceiling;
   return top + width * 0.04 + Math.min(width * 0.5, inset + radius) * 0.4;
 }
 export function solid(x: number, y: number) {
@@ -38,15 +117,18 @@ export const blank = () => ({
   up: false,
   down: false,
   fire: false,
+  reload: false,
+  swap: false,
+  toss: false,
 });
 export type Input = ReturnType<typeof blank>;
 const spawn = [
-  [125, 601],
-  [1595, 601],
-  [610, 241],
-  [1110, 241],
-  [460, 706],
-  [1260, 706],
+  [160, 601],
+  [5200, 601],
+  [834, 316],
+  [4290, 341],
+  [2220, 706],
+  [4950, 706],
 ];
 function fresh(n: number) {
   const [x, y] = spawn[n];
@@ -55,14 +137,20 @@ function fresh(n: number) {
     y,
     vx: 0,
     vy: 0,
-    a: x > 860 ? Math.PI : 0,
+    a: x > W / 2 ? Math.PI : 0,
     hp: 100,
+    shield: 0,
+    orbs: 1,
     f: 100,
     jet: false,
     g: true,
     wait: 0,
     safe: 2,
     cd: 0,
+    model: "Pulse" as Model,
+    magazine: 0,
+    reserve: 0,
+    reloading: 0,
   };
 }
 export type Player = Pilot &
@@ -75,16 +163,31 @@ type Shot = {
   vy: number;
   life: number;
   first: boolean;
+  model: Model;
+  bounced: boolean;
 };
-export function start(roster: Pilot[], minutes: number) {
+export function start(
+  roster: Pilot[],
+  minutes: number,
+  seed = Math.floor(Math.random() * 4294967296),
+) {
   return {
+    ...supplies(seed),
     players: roster.map((p) => ({ ...p, ...fresh(p.id), k: 0, d: 0 })),
     shots: [] as Shot[],
+    orbs: [] as {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      from: number;
+      life: number;
+    }[],
     effects: [] as {
       id: number;
       x: number;
       y: number;
-      kind: "rock" | "hit" | "burst" | "fire";
+      kind: "rock" | "hit" | "burst" | "fire" | "collect" | "reload" | "nova";
       source: number;
       age: number;
     }[],
@@ -99,10 +202,17 @@ export type State = ReturnType<typeof start>;
 type Point = { x: number; y: number };
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+export function nearbyBlaster(s: State, p: Player) {
+  return s.drops.find(
+    (d) => d.kind === "blaster" && d.wait <= 0 && dist(d, p) <= 63,
+  );
+}
 export const rank = (a: Player, b: Player) => b.k - a.k || a.d - b.d;
 export function tick(s: State, inputs: Record<number, Input>, dt: number) {
   if (s.over) return;
-  s.effects = s.effects.filter((e) => (e.age += dt) < 0.18);
+  s.effects = s.effects.filter(
+    (e) => (e.age += dt) < (e.kind === "nova" ? 0.46 : 0.18),
+  );
   function effect(
     kind: State["effects"][number]["kind"],
     x: number,
@@ -111,6 +221,24 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
   ) {
     s.effects.push({ id: ++s.serial, x, y, kind, source, age: 0 });
   }
+  function hit(q: Player, amount: number, from: number, x: number, y: number) {
+    if (q.safe || q.wait) return;
+    const absorb = Math.min(q.shield, amount);
+    q.shield -= absorb;
+    q.hp = Math.max(0, q.hp - amount + absorb);
+    effect(q.hp ? "hit" : "burst", x, y, from);
+    if (!q.hp) {
+      q.d++;
+      q.wait = 3;
+      q.jet = false;
+      const owner = s.players.find((p) => p.id === from);
+      if (owner && owner !== q) {
+        owner.k++;
+        s.feed = owner.name + "  ›  " + q.name;
+      }
+    }
+  }
+  replenish(s, dt);
   s.time = Math.max(0, s.time - dt);
   for (let p of s.players) {
     if (p.wait) {
@@ -135,11 +263,31 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
     }
     const i = inputs[p.id] || blank();
     p.a = i.a;
+    const lifting =
+      !i.down &&
+      vents.some(
+        ([x, y]) => Math.abs(p.x - x) < 44 && p.y <= y - 23 && p.y > y - 236,
+      );
+    p.jet = !lifting && i.up && p.f > 0;
+    const steering = !i.x ? 23 : p.g || p.jet ? 18 : 13;
     p.vx +=
-      (clamp(i.x, -1, 1) * 315 - p.vx) * Math.min(1, dt * (p.g ? 21 : 12));
-    p.jet = i.up && p.f > 0;
+      (clamp(i.x, -1, 1) * movement.horizontal - p.vx) *
+      Math.min(1, dt * steering);
     p.f = clamp(p.f + dt * (p.jet ? -20 : i.up ? 0 : p.g ? 25 : 12.5), 0, 100);
-    p.vy = clamp(p.vy + (p.jet ? -1160 : i.down ? 1900 : 930) * dt, -380, 610);
+
+    p.vy = clamp(
+      p.vy +
+        (lifting
+          ? -movement.lift
+          : p.jet
+            ? -movement.thrust
+            : i.down
+              ? movement.dive
+              : movement.gravity) *
+          dt,
+      -movement.rise,
+      movement.fall,
+    );
     // Resolve horizontal contact first. S only accelerates descent in open air.
     const half = 14,
       height = 24;
@@ -148,7 +296,21 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
       const [left, top, width] = l;
       if (p.y + height <= top || p.y - height >= underside(l, x, half) - 0.001)
         continue;
-      const inset = Math.max(0, (p.y - height - top - width * 0.04) / 0.4);
+      // Follow a sloped ceiling when thrust holds the pilot against it.
+      // Entering from the side still hits the island's vertical wall.
+      const previousBottom = underside(l, p.x, half);
+      if (
+        (p.jet || lifting) &&
+        Number.isFinite(previousBottom) &&
+        p.y - height >= previousBottom - 0.001
+      ) {
+        p.y = underside(l, x, half) + height;
+        continue;
+      }
+      const inset =
+        top === deck
+          ? 0
+          : Math.max(0, (p.y - height - top - width * 0.04) / 0.4);
       x = p.vx > 0 ? left + inset - half : left + width - inset + half;
       p.vx = 0;
     }
@@ -167,40 +329,137 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
         p.vy = 0;
       }
     }
-    if (y < 27) p.vy = 0;
-    p.y = Math.max(27, y);
+    p.y = y;
     p.safe = Math.max(0, p.safe - dt);
     p.cd -= dt;
-    if (i.fire && p.cd <= 0) {
+    const swap = i.swap ? nearbyBlaster(s, p) : undefined;
+    if (i.toss && p.orbs > 0) {
+      p.orbs--;
       p.safe = 0;
-      p.cd = 0.16;
+      s.orbs.push({
+        x: p.x,
+        y: p.y,
+        vx: Math.cos(p.a) * 375,
+        vy: Math.sin(p.a) * 375 - 145,
+        from: p.id,
+        life: 1.1,
+      });
+    }
+    for (const d of s.drops) {
+      if (d.wait > 0 || (d !== swap && dist(d, p) > 33)) continue;
+      if (d.kind === "blaster") {
+        if ((p.magazine || p.reloading) && d !== swap) continue;
+        p.reloading = 0;
+        p.model = d.model ?? "Pulse";
+        p.magazine = capacity;
+        p.reserve = Math.min(reserveLimit, p.reserve + capacity);
+      } else if (d.kind === "shield") {
+        if (p.shield >= 50) continue;
+        p.shield = 50;
+      } else if (d.kind === "orb") {
+        if (p.orbs >= 3) continue;
+        p.orbs++;
+      } else if (d.kind === "ammo") {
+        if (p.reserve >= reserveLimit) continue;
+        p.reserve = Math.min(reserveLimit, p.reserve + capacity);
+      } else if (d.kind === "health") {
+        if (p.hp === 100) continue;
+        p.hp = Math.min(100, p.hp + 35);
+      } else {
+        if (p.f > 85) continue;
+        p.f = Math.min(100, p.f + 55);
+      }
+      effect("collect", d.x, d.y, p.id);
+      d.wait = 15;
+    }
+    if (p.reloading) {
+      p.reloading = Math.max(0, p.reloading - dt);
+      if (!p.reloading) {
+        const count = Math.min(capacity - p.magazine, p.reserve);
+        p.magazine += count;
+        p.reserve -= count;
+        effect("reload", p.x, p.y, p.id);
+      }
+    }
+    if (
+      i.reload &&
+      p.magazine > 0 &&
+      p.magazine < capacity &&
+      p.reserve &&
+      !p.reloading
+    )
+      p.reloading = reloadTime;
+    if (i.fire && p.cd <= 0 && p.magazine && !p.reloading) {
+      p.magazine--;
+      if (!p.magazine && p.reserve) p.reloading = reloadTime;
+      p.safe = 0;
+      const model = models[p.model];
+      p.cd = model.delay;
       const ray = aim(p.x, p.y, p.a);
       effect("fire", ray.x, ray.y, p.id);
       s.shots.push({
         from: p.id,
         x: p.x,
         y: p.y + shoulder,
-        vx: ray.dx * 850,
-        vy: ray.dy * 850,
+        model: p.model,
+        bounced: false,
+        vx: ray.dx * model.speed,
+        vy: ray.dy * model.speed,
         first: true,
         life: 1.95,
       });
     }
   }
+  s.orbs = s.orbs.filter((o) => {
+    o.life -= dt;
+    o.vy += 680 * dt;
+    const x = o.x + o.vx * dt,
+      y = o.y + o.vy * dt;
+    if (x < 5 || x > W - 5 || solid(x, o.y)) o.vx *= -0.55;
+    else o.x = x;
+    if (solid(o.x, y)) {
+      o.vy *= -0.48;
+      o.vx *= 0.81;
+    } else o.y = y;
+    if (o.life > 0) return true;
+    effect("nova", o.x, o.y, o.from);
+    for (const q of s.players) {
+      if (q.id === o.from || dist(o, q) > 122) continue;
+      let blocked = false;
+      for (let j = 1; j < 32; j++)
+        if (solid(o.x + ((q.x - o.x) * j) / 32, o.y + ((q.y - o.y) * j) / 32)) {
+          blocked = true;
+          break;
+        }
+      if (!blocked) hit(q, 55, o.from, q.x, q.y);
+    }
+    return false;
+  });
   s.shots = s.shots.filter((b) => {
     // Include the first segment between shoulder and tip when checking terrain.
     b.life -= dt;
     if (b.life <= 0) return false;
-    const duration = dt + (b.first ? reach / 850 : 0);
+    const { speed, damage } = models[b.model];
+    const duration = dt + (b.first ? reach / speed : 0);
     b.first = false;
-    const steps = Math.ceil((duration * 850) / 3);
+    const steps = Math.ceil((duration * speed) / 3);
     let q: Player | undefined;
     for (let j = 0; j < steps; j++) {
+      const prevX = b.x,
+        prevY = b.y;
       b.x += (b.vx * duration) / steps;
       b.y += (b.vy * duration) / steps;
-      if (b.x < 0 || b.x > W || b.y < 0 || b.y > H) return false;
+      if (b.x < 0 || b.x > W || b.y > H) return false;
       if (solid(b.x, b.y)) {
         effect("rock", b.x, b.y, b.from);
+        if (b.model === "Echo" && !b.bounced && !solid(prevX, prevY)) {
+          b.bounced = true;
+          if (solid(b.x, prevY)) b.vx *= -1;
+          else b.vy *= -1;
+          b.x = prevX;
+          b.y = prevY;
+          continue;
+        }
         return false;
       }
       q = s.players.find(
@@ -209,18 +468,7 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
       if (q) break;
     }
     if (!q) return true;
-    q.hp -= 25;
-    effect(q.hp ? "hit" : "burst", b.x, b.y, b.from);
-    if (q.hp <= 0) {
-      q.d++;
-      q.wait = 3;
-      q.jet = false;
-      let p = s.players.find((p) => p.id === b.from);
-      if (p) {
-        p.k++;
-        s.feed = p.name + "  ›  " + q.name;
-      }
-    }
+    hit(q, damage, b.from, b.x, b.y);
     return false;
   });
   if (!s.time) {

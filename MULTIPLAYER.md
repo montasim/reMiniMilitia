@@ -29,7 +29,7 @@ Try a 20-second reconnect window. Restore the latest authoritative state and dis
 ## Room communication
 
 - Relay text through the host to current members. Limit to 150 characters, render as plain text, rate-limit bursts and deduplicate IDs. Provide emojis, quick replies and local mute. Keep history in memory only and discard on room exit.
-- Reuse host connections and add voice peer pairs on demand. Six participants can require 15 total pairs, five per device. Test upstream load and battery. Negotiate audio without interrupting gameplay. Never record voice.
-- Join muted. Request microphone permission only on explicit activation. Keep listening and transmitting independent. Provide push-to-talk on PC and tap-to-toggle on touch. Stop transmitting on blur, interruption or room exit. Avoid voice shortcuts while typing.
+- Negotiate one audio transceiver on each host connection alongside the data channel. The host mixes incoming Web Audio sources for each opted-in guest, excluding their own input. The host can relay while local playback is off. This keeps six players at five connections and adds processing and upload load on the host. Never record voice.
+- Join muted. Request microphone permission only on explicit activation. Keep listening and transmitting independent. Provide push-to-talk and a selectable open mic toggle on desktop and touch. Stop transmitting on blur, interruption or room exit. Avoid voice shortcuts while typing.
 - If permission is denied, voice fails or relay capacity runs out, keep text and gameplay usable where connected. Show the affected feature and retry action. Never stream audio through Firebase.
 - Test direct, relayed and unreachable connections. Log aggregate timing and byte counts only. No chat content, raw signaling payloads or microphone data in diagnostics.

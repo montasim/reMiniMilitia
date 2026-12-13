@@ -1,12 +1,23 @@
+export type Visible = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+) => boolean;
 // Animated details in world space, behind the pilots. No extra physics surfaces.
-export function scenery(c: CanvasRenderingContext2D, now: number) {
+export function scenery(
+  c: CanvasRenderingContext2D,
+  now: number,
+  visible: Visible,
+) {
   c.save();
   for (const [x, y, dir] of [
     [44, 625, 1],
-    [1676, 625, -1],
+    [2636, 625, -1],
     [564, 265, 1],
-    [1156, 265, -1],
+    [2116, 265, -1],
   ]) {
+    if (!visible(x - 50, y - 80, 100, 82)) continue;
     c.save();
     c.translate(x, y);
     c.scale(dir, 1);
@@ -38,13 +49,16 @@ export function scenery(c: CanvasRenderingContext2D, now: number) {
     c.restore();
   }
   for (const [x, y, w, h] of [
-    [408, 746, 25, 121],
-    [1264, 746, 24, 121],
-    [807, 592, 39, 265],
-    [853, 590, 14, 255],
-    [1416, 448, 18, 150],
+    [488, 746, 25, 112],
+    [2188, 746, 24, 112],
+    [1287, 592, 39, 265],
+    [1333, 590, 14, 255],
+    [2376, 448, 18, 150],
     [294, 452, 17, 173],
+    [3270, 320, 20, 533],
+    [4570, 205, 25, 647],
   ]) {
+    if (!visible(x - 10, y - 10, w + 22, h + 20)) continue;
     c.save();
     c.translate(x, y);
     const fall = c.createLinearGradient(0, 0, 0, h);
@@ -93,7 +107,7 @@ export function scenery(c: CanvasRenderingContext2D, now: number) {
     c.globalAlpha = 0.32 + 0.28 * Math.sin(now * 0.002 + i);
     c.fillStyle = "#fff9b0";
     c.fillRect(
-      (i * 397 + now * 0.022) % 1720,
+      (i * 397 + now * 0.022) % 5360,
       ((i * 169) % 844) + 10 * Math.sin(now * 0.001 + i),
       2.4,
       2.4,

@@ -5,6 +5,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import "../style.css";
+import "../interface.css";
 export const Route = createRootRoute({ component: Root });
 function Root() {
   return (

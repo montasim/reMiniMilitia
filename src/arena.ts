@@ -1,3 +1,9 @@
+import { gameAxes } from "./landscape";
+import type { Preferences } from "./preferences";
+import { atmosphere, ripples, horizon } from "./valley";
+import { models } from "./loot";
+import { cavern, drawDrops, icon } from "./cavern";
+import { deck } from "./game";
 import { scenery } from "./scenery";
 import Phaser from "phaser";
 import { W, H, ledges, blank, shoulder, underside } from "./game";
@@ -7,10 +13,16 @@ import type { Room } from "./room";
 export function mount(
   parent: HTMLElement,
   room: Room,
-  sound: boolean,
+  prefs: Preferences,
   ready: () => void,
+  progress: (value: number) => void,
 ) {
-  const audio = soundtrack(sound);
+  const audio = soundtrack(prefs);
+  const ratio = prefs.resolution / 100;
+  const sceneryOn = prefs.background && !prefs.reduced;
+  let shakeUntil = 0,
+    frames = 0,
+    stamp = performance.now();
   const events = new AbortController(),
     opts = { signal: events.signal };
   const input = room.input;
@@ -23,6 +35,11 @@ export function mount(
   const taps = new Map<string, number>();
   const released = new Map<string, number>();
   const aliases: Record<string, string> = {
+    [prefs.keys.left]: "KeyA",
+    [prefs.keys.right]: "KeyD",
+    [prefs.keys.up]: "KeyW",
+    [prefs.keys.down]: "KeyS",
+    Space: "Space",
     ArrowLeft: "KeyA",
     ArrowRight: "KeyD",
     ArrowUp: "KeyW",
@@ -30,10 +47,15 @@ export function mount(
   };
   function key(e: KeyboardEvent) {
     const code = e.code || "Key" + e.key.toUpperCase();
-    return aliases[code] || code;
+    return aliases[code] || "";
   }
   function update() {
-    input.x = +held.has("KeyD") - +held.has("KeyA");
+    // The most recently pressed direction wins during overlapping key presses.
+    input.x = 0;
+    for (const code of held) {
+      if (code === "KeyD") input.x = 1;
+      if (code === "KeyA") input.x = -1;
+    }
     input.up = held.has("KeyW") || held.has("Space");
     input.down = held.has("KeyS");
     if (!mouse && input.x) input.a = input.x < 0 ? Math.PI : 0;
@@ -48,6 +70,7 @@ export function mount(
     "keydown",
     (e) => {
       if (
+        document.querySelector("dialog[open]") ||
         e.target instanceof HTMLInputElement ||
         e.altKey ||
         e.metaKey ||
@@ -88,6 +111,7 @@ export function mount(
     Object.assign(input, blank());
   }
   window.addEventListener("blur", reset, opts);
+  window.addEventListener("settingsopen", reset, opts);
   document.addEventListener(
     "visibilitychange",
     () => {
@@ -106,12 +130,40 @@ export function mount(
     if (mouse) input.a = Math.atan2(py - sy, px - sx);
   }
   function pointer(e: PointerEvent) {
+    const relative = mouse && prefs.mouse !== 100 && e.type === "pointermove";
+    if (relative) {
+      const [dx, dy] = gameAxes(e.movementX, e.movementY);
+      px = Phaser.Math.Clamp(
+        px + (dx * ratio * prefs.mouse) / 100,
+        0,
+        parent.clientWidth * ratio,
+      );
+      py = Phaser.Math.Clamp(
+        py + (dy * ratio * prefs.mouse) / 100,
+        0,
+        parent.clientHeight * ratio,
+      );
+    } else if (!mouse || prefs.mouse === 100) {
+      const rect = parent.getBoundingClientRect();
+      const [dx, dy] = gameAxes(
+        e.clientX - rect.left - rect.width / 2,
+        e.clientY - rect.top - rect.height / 2,
+      );
+      px = (parent.clientWidth / 2 + dx) * ratio;
+      py = (parent.clientHeight / 2 + dy) * ratio;
+    }
     mouse = e.pointerType === "mouse";
-    px = e.clientX;
-    py = e.clientY;
     aim();
   }
   parent.addEventListener("pointermove", pointer, opts);
+  parent.addEventListener(
+    "pointerenter",
+    (e) => {
+      mouse = false;
+      pointer(e);
+    },
+    opts,
+  );
   parent.addEventListener(
     "pointerdown",
     (e) => {
@@ -130,8 +182,13 @@ export function mount(
   );
   parent.addEventListener("pointercancel", reset, opts);
   class Sky extends Phaser.Scene {
-    layer!: Phaser.Textures.CanvasTexture;
+    private drawFrame?: () => void;
+    sky!: Phaser.GameObjects.Image;
+    vista!: Phaser.Textures.CanvasTexture;
     sheet!: HTMLImageElement;
+    atlas!: HTMLImageElement;
+    spring!: HTMLImageElement;
+
     cx = 0;
     cy = 0;
     last = 0;
@@ -155,30 +212,45 @@ export function mount(
       color: string;
     }[] = [];
     preload() {
+      this.load.on("progress", progress);
       this.load.image("ledge", "/ledge.png");
       this.load.image("body", "/base.png");
+      this.load.image("items", "/supplies.png");
+      this.load.image("spring", "/spring.png");
     }
     create() {
+      this.atlas = this.textures
+        .get("items")
+        .getSourceImage() as HTMLImageElement;
+      this.spring = this.textures
+        .get("spring")
+        .getSourceImage() as HTMLImageElement;
       this.sheet = this.textures
         .get("body")
         .getSourceImage() as HTMLImageElement;
+      this.vista = this.textures.createCanvas("vista", 1024, 710)!;
+      this.sky = this.add.image(0, 0, "vista").setScale(2);
+      const stone = this.textures.createCanvas("cavern", W, H)!;
+      cavern(stone.context);
+      this.add.image(0, 0, "cavern").setOrigin(0);
       for (const [x, y, w] of ledges) {
-        const count = w === W ? 5 : 1;
-        for (let n = 0; n < count; n++) {
-          const width = w / count;
-          this.add
-            .image(x + width * (n + 0.5), y, "ledge")
-            .setOrigin(0.5, 0.21)
-            .setFlipX((x + n) % 2 === 1)
-            .setDisplaySize(width + 5, width / 3);
-        }
+        if (y === deck || w === W) continue;
+        this.add
+          .image(x + w / 2, y, "ledge")
+          .setOrigin(0.5, 0.21)
+          .setFlipX(x % 2 === 1)
+          .setDisplaySize(w + 5, w / 3);
       }
-      this.layer = this.textures.createCanvas("fx", W, H)!;
-      this.add.image(0, 0, "fx").setOrigin(0);
+      // Paint once at the output resolution, over the terrain, without a second scaled canvas.
+      this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, () =>
+        this.drawFrame?.(),
+      );
       parent.focus({ preventScroll: true });
       ready();
     }
     scatter(x: number, y: number, color: string, count: number, speed: number) {
+      if (!prefs.particles || prefs.reduced) return;
+      if (prefs.quality === "Ultra") count = Math.ceil(count * 1.5);
       for (let i = 0; i < count; i++)
         this.dust.push({
           x,
@@ -190,184 +262,322 @@ export function mount(
         });
     }
     update(now: number, delta: number) {
+      if (prefs.fps) {
+        frames++;
+        const end = performance.now();
+        if (end >= stamp + 500) {
+          room.fps = Math.round((frames * 1000) / (end - stamp));
+          frames = 0;
+          stamp = end;
+        }
+      }
+      const sceneTime = sceneryOn ? now : 0;
       const s = room.state;
-      const me = s?.players.find((p) => p.id === room.id);
+      this.drawFrame = undefined;
+      if (!s) return;
+      const players = room.displayPlayers(performance.now());
+      const me = players.find((p) => p.id === room.id);
       if (!s || !me) return;
       const dt = Math.min(delta, 50) * 0.001;
       const cam = this.cameras.main;
       const zoom = Math.max(
         cam.width / W,
         cam.height / H,
-        Math.min(cam.width / 940, cam.height / 535),
+        Math.min(cam.width / 820, cam.height / 464),
       );
       cam.setZoom(zoom);
-      const follow = (v: number, target: number, w: number, max: number) => {
+      const follow = (
+        v: number,
+        target: number,
+        w: number,
+        max: number,
+        min = w / 2,
+      ) => {
         const smooth =
-          !v || Math.abs(target - v) > w * 0.7
+          !this.actors.size || Math.abs(target - v) > w * 0.7
             ? target
             : v + (target - v) * (1 - Math.exp(-dt * 8));
-        return Phaser.Math.Clamp(smooth, w / 2, max - w / 2);
+        return Phaser.Math.Clamp(smooth, min, max - w / 2);
       };
       this.cx = follow(this.cx, me.x, cam.width / zoom, W);
-      this.cy = follow(this.cy, me.y, cam.height / zoom, H);
-      cam.centerOn(this.cx, this.cy);
-      parent.style.backgroundPosition =
-        50 +
-        60 * (this.cx / W - 0.5) +
-        "% " +
-        (50 + 60 * (this.cy / H - 0.5)) +
-        "%";
-      sx = cam.width / 2 + (me.x - this.cx) * zoom;
-      sy = cam.height / 2 + (me.y + shoulder - this.cy) * zoom;
-      aim();
-      const c = this.layer.context;
-      c.clearRect(0, 0, W, H);
-      scenery(c, now);
-      audio?.thrust(me.jet && !me.wait, me.vy);
-      const pan = (x: number) => (x - me.x) / 500;
-      const level = (x: number, y: number) =>
-        Math.max(0, 1 - Math.hypot(x - me.x, y - me.y) / 830);
-      for (const e of s.effects) {
-        if (e.id <= this.last) continue;
-        this.last = e.id;
-        audio?.play(e.kind, pan(e.x), level(e.x, e.y));
-        if (e.kind !== "fire")
-          this.scatter(
-            e.x,
-            e.y,
-            e.kind === "rock" ? "#ffdc83" : "#ff774b",
-            e.kind === "burst" ? 32 : 10,
-            e.kind === "burst" ? 280 : 125,
-          );
-      }
-      for (const p of s.players) {
-        const own = p.id === me.id;
-        const a = this.actors.get(p.id) ?? {
-          phase: 0,
-          g: p.g,
-          land: 0,
-          wait: false,
-          x: p.x,
-          y: p.y,
-        };
-        this.actors.set(p.id, a);
-        if (p.wait) {
-          a.wait = true;
-          continue;
-        }
-        const blend = !room.id || a.wait ? 1 : 1 - Math.exp(-dt * 35);
-        a.x += (p.x - a.x) * blend;
-        a.y += (p.y - a.y) * blend;
-        if (a.wait) audio?.play("spawn", pan(p.x), level(p.x, p.y));
-        a.wait = false;
-        if (p.g && !a.g) {
-          a.land = 1;
-          audio?.play("land", pan(p.x), level(p.x, p.y));
-          this.scatter(p.x, p.y + 22, "#ffe4aa", 9, 90);
-        }
-        a.land = Math.max(0, a.land - dt * 6);
-        a.g = p.g;
-        if (p.g) {
-          const old = a.phase;
-          a.phase += Math.abs(p.vx) * dt * 0.064;
-          if (Math.floor(old / Math.PI) !== Math.floor(a.phase / Math.PI)) {
-            audio?.play("step", pan(p.x), level(p.x, p.y));
-            this.scatter(p.x, p.y + 21, "#ffefa0", 3, 48);
-          }
-        }
-        if (p.jet)
-          this.scatter(
-            p.x - Math.sign(Math.cos(p.a)) * 11,
-            p.y + 38,
-            "#a4ffff",
-            1,
-            20,
-          );
-        for (const l of ledges) {
-          if (
-            l[1] < p.y + 23 ||
-            l[1] > p.y + 116 ||
-            underside(l, p.x) === -Infinity
-          )
-            continue;
-          c.fillStyle = "#091d3370";
-          c.beginPath();
-          c.ellipse(
-            p.x,
-            l[1],
-            Math.max(4, 20 - (l[1] - p.y) * 0.12),
-            3,
-            0,
-            0,
-            Math.PI * 2,
-          );
-          c.fill();
-        }
-        drawPilot(
-          c,
-          this.sheet,
-          { ...p, x: a.x, y: a.y, a: own ? input.a : p.a },
+      this.cy = follow(this.cy, me.y, cam.height / zoom, H, -Infinity);
+      const amplitude = Math.max(0, shakeUntil - now) / 35;
+      const viewX = this.cx + amplitude * Math.sin(now * 0.12),
+        viewY = this.cy + amplitude * Math.cos(now * 0.16);
+      cam.centerOn(viewX, viewY);
+      // The opaque cave roof hides the entire sky below this line.
+      this.sky.setVisible(
+        sceneryOn && this.cy - cam.height / (2 * zoom) < deck + 102,
+      );
+      if (this.sky.visible) {
+        this.sky
+          .setPosition(this.cx, this.cy)
+          .setScale(Math.max(2, cam.width / zoom / 1024));
+        horizon(
+          this.vista.context,
           now,
-          a.phase,
-          a.land,
-          own,
+          this.cx,
+          this.cy,
+          this.textures.get("ledge").getSourceImage() as HTMLImageElement,
         );
+        parent.style.backgroundPosition =
+          50 +
+          60 * (this.cx / W - 0.5) +
+          "% " +
+          (50 + 60 * (Math.max(0, this.cy) / H - 0.5)) +
+          "%";
       }
-      for (const b of s.shots) {
+      sx = cam.width / 2 + (me.x - viewX) * zoom;
+      sy = cam.height / 2 + (me.y + shoulder - viewY) * zoom;
+      aim();
+      this.drawFrame = () => {
+        const c = this.game.canvas.getContext("2d")!;
         c.save();
-        c.translate(b.x, b.y);
-        c.rotate(Math.atan2(b.vy, b.vx));
-        c.shadowColor = c.fillStyle = b.from === me.id ? "#00defd" : "#ff6716";
-        c.shadowBlur = 10;
-        c.beginPath();
-        c.ellipse(-9, 0, 14, 4, 0, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = "#fff";
-        c.fillRect(-18, -1.6, 21, 3.2);
-        c.restore();
-      }
-      this.dust = this.dust.filter((d) => {
-        d.life -= dt;
-        d.vy += 270 * dt;
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        c.globalAlpha = Math.min(1, Math.max(0, d.life * 4));
-        c.fillStyle = d.color;
-        c.fillRect(d.x, d.y, 3, 3);
-        return d.life > 0;
-      });
-      c.globalAlpha = 1;
-      if (mouse && !me.wait) {
-        const x = me.x + (px - sx) / zoom,
-          y = me.y + shoulder + (py - sy) / zoom;
-        c.beginPath();
-        for (let n = 0; n < 4; n++) {
-          const start = (n * Math.PI) / 2 + 0.33;
-          c.moveTo(x + 9 * Math.cos(start), y + 9 * Math.sin(start));
-          c.arc(x, y, 9, start, start + Math.PI / 2 - 0.66);
+        c.setTransform(
+          zoom,
+          0,
+          0,
+          zoom,
+          cam.width / 2 - viewX * zoom,
+          cam.height / 2 - viewY * zoom,
+        );
+        c.imageSmoothingEnabled = true;
+        const visible = (x: number, y: number, w: number, h: number) =>
+          x < this.cx + cam.width / (2 * zoom) &&
+          x + w > this.cx - cam.width / (2 * zoom) &&
+          y < this.cy + cam.height / (2 * zoom) &&
+          y + h > this.cy - cam.height / (2 * zoom);
+        if (this.sky.visible) scenery(c, now, visible);
+        if (sceneryOn) atmosphere(c, now, this.spring, visible);
+        drawDrops(c, s.drops, players, now, this.atlas, visible);
+        audio?.thrust(me.jet && !me.wait, me.vy);
+        const pan = (x: number) => (x - me.x) / 500;
+        const level = (x: number, y: number) =>
+          Math.max(0, 1 - Math.hypot(x - me.x, y - me.y) / 830);
+        for (const e of s.effects) {
+          if (e.id <= this.last) continue;
+          this.last = e.id;
+          if (
+            prefs.shake &&
+            !prefs.reduced &&
+            e.kind === "nova" &&
+            level(e.x, e.y) > 0.5
+          )
+            shakeUntil = now + 140;
+          audio?.play(
+            e.kind === "nova" ? "burst" : e.kind,
+            pan(e.x),
+            level(e.x, e.y),
+          );
+          if (e.kind !== "fire")
+            this.scatter(
+              e.x,
+              e.y,
+              e.kind === "collect" || e.kind === "reload"
+                ? "#68ffef"
+                : e.kind === "rock"
+                  ? "#ffdc83"
+                  : "#ff774b",
+              e.kind === "burst" ? 32 : 10,
+              e.kind === "burst" ? 280 : 125,
+            );
         }
-        c.lineWidth = 4;
-        c.strokeStyle = "#031428";
-        c.stroke();
-        c.lineWidth = 2;
-        c.strokeStyle = "white";
-        c.stroke();
-      }
+        for (const p of players) {
+          const own = p.id === me.id;
+          const a = this.actors.get(p.id) ?? {
+            phase: 0,
+            g: p.g,
+            land: 0,
+            wait: false,
+            x: p.x,
+            y: p.y,
+          };
+          this.actors.set(p.id, a);
+          if (p.wait) {
+            a.wait = true;
+            continue;
+          }
+          a.x = p.x;
+          a.y = p.y;
+          if (a.wait) audio?.play("spawn", pan(p.x), level(p.x, p.y));
+          a.wait = false;
+          if (p.g && !a.g) {
+            a.land = 1;
+            audio?.play("land", pan(p.x), level(p.x, p.y));
+            this.scatter(p.x, p.y + 22, "#ffe4aa", 9, 90);
+          }
+          a.land = Math.max(0, a.land - dt * 6);
+          a.g = p.g;
+          if (p.g) {
+            const old = a.phase;
+            a.phase += Math.abs(p.vx) * dt * 0.064;
+            if (Math.floor(old / Math.PI) !== Math.floor(a.phase / Math.PI)) {
+              audio?.play("step", pan(p.x), level(p.x, p.y));
+              this.scatter(p.x, p.y + 21, "#ffefa0", 3, 48);
+            }
+          }
+          if (!visible(p.x - 90, p.y - 90, 180, 180)) continue;
+          if (p.jet)
+            this.scatter(
+              p.x - Math.sign(Math.cos(p.a)) * 11,
+              p.y + 38,
+              "#a4ffff",
+              1,
+              20,
+            );
+          if (prefs.shadows)
+            for (const l of ledges) {
+              if (
+                l[1] < p.y + 23 ||
+                l[1] > p.y + 116 ||
+                underside(l, p.x) === -Infinity
+              )
+                continue;
+              c.fillStyle = "#091d3370";
+              c.beginPath();
+              c.ellipse(
+                p.x,
+                l[1],
+                Math.max(4, 20 - (l[1] - p.y) * 0.12),
+                3,
+                0,
+                0,
+                Math.PI * 2,
+              );
+              c.fill();
+            }
+          c.imageSmoothingQuality = "high";
+          drawPilot(
+            c,
+            this.sheet,
+            this.atlas,
+            { ...p, x: a.x, y: a.y, a: own ? input.a : p.a },
+            now,
+            a.phase,
+            a.land,
+            own,
+          );
+          c.imageSmoothingQuality = "low";
+        }
+        ripples(
+          c,
+          sceneTime,
+          players,
+          visible,
+          this.cx - cam.width / (2 * zoom),
+          this.cx + cam.width / (2 * zoom),
+        );
+        for (const o of s.orbs) {
+          c.save();
+          c.translate(o.x, o.y);
+          c.rotate(now * 0.008);
+          c.shadowColor = "#fc4bff";
+          c.shadowBlur = 14;
+          icon(c, this.atlas, 7, -13, -13, 26);
+          c.restore();
+        }
+        for (const e of s.effects) {
+          if (e.kind !== "nova") continue;
+          const t = e.age / 0.46,
+            r = 122 * (1 - (1 - t) ** 3);
+          c.save();
+          c.translate(e.x, e.y);
+          c.globalAlpha = 1 - t;
+          const glow = c.createRadialGradient(0, 0, 0, 0, 0, r + 1);
+          glow.addColorStop(0, "#fffbd3");
+          glow.addColorStop(0.35, "#ffcd27cc");
+          glow.addColorStop(1, "#f218ff22");
+          c.fillStyle = glow;
+          c.strokeStyle = "#ffb2fc";
+          c.lineWidth = 5 * (1 - t);
+          c.shadowColor = "#ff43ff";
+          c.shadowBlur = 11;
+          c.beginPath();
+          c.arc(0, 0, r, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.rotate(t * 0.6);
+          for (let j = 0; j < 16; j++) {
+            c.rotate(Math.PI / 8);
+            c.fillStyle = j % 2 ? "#fff6bd" : "#fd76ff";
+            c.fillRect(r * 0.48, 0, r * 0.6, 3);
+          }
+          c.restore();
+        }
+        for (const b of s.shots) {
+          c.save();
+          c.translate(b.x, b.y);
+          c.rotate(Math.atan2(b.vy, b.vx));
+          c.shadowColor = c.fillStyle = models[b.model].color;
+          c.shadowBlur = 10;
+          c.beginPath();
+          if (b.model === "Comet") c.arc(-4, 0, 9, 0, Math.PI * 2);
+          else if (b.model === "Echo") {
+            c.moveTo(4, 0);
+            c.lineTo(-8, 6);
+            c.lineTo(-18, 0);
+            c.lineTo(-8, -6);
+            c.closePath();
+          } else c.ellipse(-9, 0, 14, 4, 0, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = "#fff";
+          c.fillRect(-18, -1.6, 21, 3.2);
+          c.restore();
+        }
+        this.dust = this.dust.filter((d) => {
+          d.life -= dt;
+          d.vy += 270 * dt;
+          d.x += d.vx * dt;
+          d.y += d.vy * dt;
+          c.globalAlpha = Math.min(1, Math.max(0, d.life * 4));
+          c.fillStyle = d.color;
+          c.fillRect(d.x, d.y, 3, 3);
+          return d.life > 0;
+        });
+        c.globalAlpha = 1;
+        if (mouse && !me.wait) {
+          const x = me.x + (px - sx) / zoom,
+            y = me.y + shoulder + (py - sy) / zoom;
+          c.beginPath();
+          for (let n = 0; n < 4; n++) {
+            const start = (n * Math.PI) / 2 + 0.33;
+            c.moveTo(x + 9 * Math.cos(start), y + 9 * Math.sin(start));
+            c.arc(x, y, 9, start, start + Math.PI / 2 - 0.66);
+          }
+          c.lineWidth = 4;
+          c.strokeStyle = "#031428";
+          c.stroke();
+          c.lineWidth = 2;
+          c.strokeStyle = "white";
+          c.stroke();
+        }
+        c.restore();
+      };
     }
   }
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent,
     transparent: true,
+    fps: { limit: prefs.limit },
     scale: {
-      mode: Phaser.Scale.RESIZE,
-      width: parent.clientWidth,
-      height: parent.clientHeight,
+      mode: Phaser.Scale.NONE,
+      width: Math.round(parent.clientWidth * ratio),
+      height: Math.round(parent.clientHeight * ratio),
     },
     scene: Sky,
     audio: { noAudio: true },
   });
+  const resize = new ResizeObserver(() => {
+    if (game.isBooted)
+      game.scale.resize(
+        Math.round(parent.clientWidth * ratio),
+        Math.round(parent.clientHeight * ratio),
+      );
+  });
+  resize.observe(parent);
   return () => {
+    resize.disconnect();
     events.abort();
     reset();
     audio?.stop();

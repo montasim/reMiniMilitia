@@ -1,7 +1,19 @@
+import { Voice } from "./voice";
+import type { Preferences } from "./preferences";
 import { start, blank, tick, type Pilot, type State, type Input } from "./game";
 export type Profile = Pick<Pilot, "name" | "skin">;
 export class Room {
   id = -1;
+  voice = new Voice();
+  fps = 0;
+  ping?: number;
+  private measure = false;
+  private pingAt = 0;
+  configure(p: Preferences) {
+    this.voice.configure(p);
+    this.measure = p.ping;
+    if (this.id > 0) this.send({ listen: p.voice });
+  }
   code = "";
   pilots: Pilot[] = [];
   messages: string[] = [];
@@ -11,13 +23,45 @@ export class Room {
   private links = new Map<number, RTCDataChannel>();
   private inputs: Record<number, Input> = {};
   private stamps: Record<number, number> = {};
-  private socket: WebSocket;
+  private socket?: WebSocket;
+  private online?: import("./online").Online;
   private timer: number;
   private timeout: number;
   private closed = false;
   private last = performance.now();
   private acc = 0;
   private frame = 0;
+  // Sample the last two positions at display time, independent of host ticks and guest packet arrivals.
+  private previous = new Map<number, { x: number; y: number }>();
+  private sampleTime = 0;
+  private sampleInterval = 1000 / 60;
+  private remember(nextTime: number) {
+    this.previous.clear();
+    for (const p of this.state?.players ?? [])
+      if (!p.wait) this.previous.set(p.id, { x: p.x, y: p.y });
+    if (this.id)
+      this.sampleInterval = Math.max(
+        16,
+        Math.min(90, nextTime - this.sampleTime),
+      );
+    this.sampleTime = nextTime;
+  }
+  displayPlayers(now: number) {
+    const t = Math.max(
+      0,
+      Math.min(1, (now - this.sampleTime) / this.sampleInterval),
+    );
+    return this.state!.players.map((p) => {
+      const old = this.previous.get(p.id);
+      if (!old || p.wait || Math.abs(old.x - p.x) + Math.abs(old.y - p.y) > 120)
+        return p;
+      return {
+        ...p,
+        x: old.x + (p.x - old.x) * t,
+        y: old.y + (p.y - old.y) * t,
+      };
+    });
+  }
   constructor(
     public profile: Profile,
     public minutes: number,
@@ -25,22 +69,35 @@ export class Room {
     private render: () => void,
     private fail: (s: string) => void,
   ) {
-    this.socket = new WebSocket(
-      (location.protocol === "https:" ? "wss://" : "ws://") +
-        location.host +
-        "/signal",
-    );
-    this.socket.onopen = () => this.signal({ create: !code, code });
-    this.socket.onmessage = (e) =>
-      this.accept(JSON.parse(e.data)).catch(() =>
-        this.error("Connection failed"),
+    if (import.meta.env.PROD) {
+      void import("./online")
+        .then(({ Online }) => {
+          if (this.closed) return;
+          this.online = new Online(
+            (m) => this.accept(m),
+            (msg) => this.error(msg),
+          );
+          return this.online.open(code);
+        })
+        .catch(() => this.error("Could not connect to Firebase"));
+    } else {
+      this.socket = new WebSocket(
+        (location.protocol === "https:" ? "wss://" : "ws://") +
+          location.host +
+          "/signal",
       );
-    this.socket.onclose = (e) =>
-      this.error(e.reason || "Local room server unavailable");
+      this.socket.onopen = () => this.signal({ create: !code, code });
+      this.socket.onmessage = (e) =>
+        this.accept(JSON.parse(e.data)).catch(() =>
+          this.error("Connection failed"),
+        );
+      this.socket.onclose = (e) =>
+        this.error(e.reason || "Local room server unavailable");
+    }
     this.timer = window.setInterval(() => this.loop(), 16);
     this.timeout = window.setTimeout(
       () => this.error("Could not connect to host"),
-      12000,
+      import.meta.env.PROD ? 30000 : 12000,
     );
   }
   private error(msg: string) {
@@ -50,9 +107,28 @@ export class Room {
     }
   }
   private signal(m: object) {
-    if (this.socket.readyState === 1) this.socket.send(JSON.stringify(m));
+    if (this.socket?.readyState === 1) this.socket.send(JSON.stringify(m));
+  }
+  private async describe(id: number, pc: RTCPeerConnection) {
+    await pc.setLocalDescription();
+    if (!this.online) return this.signal({ to: id, sdp: pc.localDescription });
+    if (pc.iceGatheringState !== "complete")
+      await new Promise<void>((resolve) => {
+        const finish = () => {
+          clearTimeout(timer);
+          pc.onicegatheringstatechange = null;
+          resolve();
+        };
+        const timer = setTimeout(finish, 3500);
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === "complete") finish();
+        };
+      });
+    if (this.peers.get(id) === pc && pc.localDescription)
+      await this.online.send(id, pc.localDescription.sdp);
   }
   private async accept(m: any) {
+    if (this.closed) return;
     if (m.id !== undefined) {
       this.id = m.id;
       this.code = m.code;
@@ -70,11 +146,19 @@ export class Room {
     const id = m.join ?? m.from;
     let pc = this.peers.get(id);
     if (!pc) {
-      pc = new RTCPeerConnection();
+      pc = new RTCPeerConnection(
+        this.online
+          ? { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }
+          : undefined,
+      );
       this.peers.set(id, pc);
       const peer = pc;
-      pc.onicecandidate = (e) => {
-        if (e.candidate) this.signal({ to: id, ice: e.candidate });
+      if (!this.online)
+        pc.onicecandidate = (e) => {
+          if (e.candidate) this.signal({ to: id, ice: e.candidate });
+        };
+      pc.ontrack = (e) => {
+        if (this.peers.get(id) === peer) this.voice.receive(id, e);
       };
       pc.ondatachannel = (e) => this.bind(id, e.channel);
       pc.onconnectionstatechange = () => {
@@ -84,16 +168,17 @@ export class Room {
         }
       };
       if (m.join) {
+        pc.addTransceiver("audio", { direction: "sendrecv" });
         this.bind(id, pc.createDataChannel("room"));
-        await pc.setLocalDescription();
-        this.signal({ to: id, sdp: pc.localDescription });
+        await this.describe(id, pc);
       }
     }
     if (m.sdp) {
       await pc.setRemoteDescription(m.sdp);
       if (m.sdp.type === "offer") {
-        await pc.setLocalDescription();
-        this.signal({ to: id, sdp: pc.localDescription });
+        for (const t of pc.getTransceivers())
+          if (t.receiver.track.kind === "audio") t.direction = "sendrecv";
+        await this.describe(id, pc);
       }
     }
     if (m.ice) await pc.addIceCandidate(m.ice);
@@ -101,7 +186,8 @@ export class Room {
   private bind(id: number, ch: RTCDataChannel) {
     this.links.set(id, ch);
     ch.onopen = () => {
-      if (this.id) this.send({ hello: this.profile });
+      if (this.id)
+        this.send({ hello: this.profile, listen: this.voice.enabled });
     };
     ch.onclose = () => {
       if (this.links.get(id) === ch) {
@@ -113,6 +199,10 @@ export class Room {
       try {
         const m = JSON.parse(e.data);
         if (this.id) {
+          if (Number.isFinite(m.pong)) {
+            this.ping = Math.round(performance.now() - m.pong);
+            return;
+          }
           if (m.error) return this.error(m.error);
           if (m.pilots) {
             clearTimeout(this.timeout);
@@ -121,10 +211,18 @@ export class Room {
             this.messages = m.messages;
             if (m.reset) this.state = undefined;
           }
-          if (m.state) this.state = m.state;
+          if (m.state) {
+            this.remember(performance.now());
+            this.state = m.state;
+          }
           this.render();
           return;
         }
+        if (Number.isFinite(m.ping)) {
+          ch.send(JSON.stringify({ pong: m.ping }));
+          return;
+        }
+        if (typeof m.listen === "boolean") this.voice.listen(id, m.listen);
         if (m.hello && !this.pilots.some((p) => p.id === id)) {
           if (this.preview) {
             this.reset();
@@ -151,10 +249,13 @@ export class Room {
         const i = m.input;
         if (i && Number.isFinite(i.x) && Number.isFinite(i.a)) {
           this.inputs[id] = {
-            x: i.x,
+            x: Math.max(-1, Math.min(1, i.x)),
             a: i.a,
             up: !!i.up,
             fire: !!i.fire,
+            swap: !!i.swap || !!this.inputs[id]?.swap,
+            toss: !!i.toss || !!this.inputs[id]?.toss,
+            reload: !!i.reload || !!this.inputs[id]?.reload,
             down: !!i.down,
           };
           this.stamps[id] = performance.now();
@@ -165,6 +266,7 @@ export class Room {
     };
   }
   private remove(id: number) {
+    this.voice.remove(id);
     this.links.delete(id);
     this.peers.get(id)?.close();
     this.peers.delete(id);
@@ -172,6 +274,7 @@ export class Room {
     this.pilots = this.pilots.filter((p) => p.id !== id);
     if (this.state && !this.preview) {
       this.state.players = this.state.players.filter((p) => p.id !== id);
+      this.state.orbs = this.state.orbs.filter((o) => o.from !== id);
       this.state.shots = this.state.shots.filter((b) => b.from !== id);
       if (this.pilots.length < 2) {
         this.reset();
@@ -227,6 +330,8 @@ export class Room {
   preview = false;
   tryControls() {
     if (this.id !== 0 || this.pilots.length !== 1) return;
+    this.previous.clear();
+    this.acc = 0;
     this.preview = true;
     this.state = start(this.pilots, 1);
     this.last = performance.now();
@@ -235,6 +340,7 @@ export class Room {
   play() {
     if (this.id || this.pilots.length < 2 || !this.pilots.every((p) => p.ready))
       return;
+    this.previous.clear();
     this.state = start(this.pilots, this.minutes);
     this.last = performance.now();
     this.acc = 0;
@@ -244,7 +350,17 @@ export class Room {
     if (!this.state || this.state.over) return;
     const now = performance.now();
     if (this.id) {
-      if (++this.frame % 2 === 0) this.send({ input: this.input }, true);
+      if (this.measure && now - this.pingAt > 2000) {
+        this.pingAt = now;
+        this.send({ ping: now });
+      }
+      if (++this.frame % 2 === 0) {
+        this.send(
+          { input: this.input },
+          !(this.input.reload || this.input.swap || this.input.toss),
+        );
+        this.input.toss = this.input.swap = this.input.reload = false;
+      }
       return;
     }
     this.inputs[0] = this.input;
@@ -253,7 +369,10 @@ export class Room {
     this.acc += Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     while (this.acc >= 1 / 60) {
+      this.remember(now - (this.acc - 1 / 60) * 1000);
       tick(this.state, this.inputs, 1 / 60);
+      for (const input of Object.values(this.inputs))
+        input.toss = input.swap = input.reload = false;
       this.acc -= 1 / 60;
     }
     if (this.state.over && this.preview) {
@@ -268,9 +387,11 @@ export class Room {
   }
   close() {
     this.closed = true;
+    this.voice.close();
     clearTimeout(this.timeout);
     clearInterval(this.timer);
-    this.socket.close();
+    this.socket?.close();
+    this.online?.close();
     this.links.clear();
     for (const p of this.peers.values()) p.close();
     this.peers.clear();

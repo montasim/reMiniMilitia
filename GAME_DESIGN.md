@@ -13,6 +13,7 @@ Respawn after three seconds at a safe point away from opponents. Give two second
 ## Movement and map
 
 - Use quick horizontal acceleration, momentum, gravity and independent 360° aim. Pilots pass through one another. No fall damage on landing.
+- Movement caps are 230 world units per second sideways, 290 upward and 455 downward. Keyboard and touch use the same host simulation. The camera and pilots share interpolated display positions.
 - Five seconds of continuous thrust drains a full tank. Refill in four grounded seconds. Try eight seconds for a full airborne refill with thrust released. Test recovery from empty fuel above the lowest ledge.
 - Islands block movement from above, below and both sides. S accelerates descent only in open air. Follow the local pilot smoothly and keep the horizon stable.
 - Build a wider arena than the viewport. Place six distributed spawns, upper islands, a central bridge, lower recovery routes and open flight lanes. Keep waterfalls and distant turbines decorative. Mark the lower world boundary clearly.
@@ -20,7 +21,9 @@ Respawn after three seconds at a safe point away from opponents. Give two second
 
 ## Equipment and customization
 
-Two slots, equal starter equipment, fictional arcade pickups, health, fuel and ammunition. Randomize equipment among authored pickup pads using the host's round seed. Start testing with 15-second replenishment. Keep pickup state consistent for all players. Tune effects and replenishment after testing the arena.
+The current playtest starts each pilot unarmed, with an arcade blaster nearby. One active blaster holds six shots and comes with six spare rounds. Reload with R or tap Reload. Auto-reload takes 1.25 seconds. When the magazine and reserve are exhausted, find another blaster. Ammo packs add six reserve rounds up to 24. Red and green pickups restore 35 health or 55 fuel. The host seeds the layout and replenishes collected items after 15 seconds. There are 17 pickup zones for nine blasters, three ammo packs, two shields, two Starburst refills and one health or fuel pickup. E or the contextual Swap action replaces the active blaster. A blue shield absorbs up to 50 points. Each pilot starts with one Starburst and can hold three. G or the orb button throws one toward the current aim. Terrain blocks its area effect. Cyan Pulse fires quickly. Purple Echo can bounce once. Orange Comet travels more slowly and deals more damage. Each model appears twice among the opening spawn pads.
+
+Skyfall spans 5360 × 1420 world units plus open sky above the former ceiling. Eight high islands offer new landing spots. Six shafts connect the upper islands to the underground river. Four ponds and the river respond visually to movement. Four cyan updrafts give a free lift unless the player holds descend. The background uses parallax, drifting clouds and rotating turbines.
 
 Offer four human and four armored pilots. Eight outfit, scarf and helmet colors where applicable, plus six trail colors. All cosmetic, all available immediately. Use the same collision bounds and movement for everyone. Save nickname and appearance locally.
 

@@ -1,0 +1,8 @@
+{
+  "database": { "rules": "database.rules.json" },
+  "emulators": {
+    "database": { "port": 9104 },
+    "auth": { "port": 9105 },
+    "ui": { "enabled": false }
+  }
+}
