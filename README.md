@@ -1,4 +1,26 @@
-# reMiniMilitia • Local playtest
+# reMiniMilitia
+
+Premium cartoon-style online free-for-all arena shooter for desktop, mobile and tablet browsers.
+
+**Play online:** <https://reminimilitia.netlify.app/>
+
+reMiniMilitia is a browser-based 2–6 player arena game inspired by classic jetpack shooters. Players explore Skyfall and Neon Harbor, collect weapons and supplies, fight wildlife enemies, use voice and room chat, and compete in free-for-all matches.
+
+The game is hosted on Netlify. Firebase handles anonymous room setup and WebRTC signaling. Gameplay, chat and optional voice use direct browser-to-browser WebRTC, with a free TURN relay fallback for restrictive networks.
+
+## Features
+
+- Desktop keyboard and mouse controls
+- Touch controls for phones and tablets
+- Landscape PWA layout with installable app icons
+- Free-for-all matches for 2–6 players
+- Skyfall and Neon Harbor maps
+- Weapon variants, ammunition, shields and Starburst throwables
+- Robots, rats and cockroaches
+- Room chat and optional push-to-talk voice chat
+- Direct WebRTC gameplay with TURN fallback and automatic direct-route migration
+
+## Quick start
 
 Use Node 24 or newer. Run `npm ci`, then `npm run dev`. Open the local URL printed by Vite.
 
