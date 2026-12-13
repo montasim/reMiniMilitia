@@ -42,6 +42,9 @@ const randomCode = () =>
   ).join("");
 
 let login: Promise<string> | undefined;
+// A retry can reuse the same seat. Finish cancelling the previous disconnect
+// handler before registering its replacement on this Firebase connection.
+let release = Promise.resolve();
 function identity() {
   return (login ??= signInAnonymously(auth)
     .then((result) => result.user.uid)
@@ -63,6 +66,33 @@ export async function watchSettings(
   );
 }
 
+async function relayServers(
+  code: string,
+  seat: number,
+): Promise<RTCIceServer[]> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return [];
+    const response = await fetch("/.netlify/functions/relay", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ code, seat }),
+      signal: AbortSignal.timeout(5000),
+      redirect: "error",
+    });
+    if (response.ok) {
+      const { iceServers } = await response.json();
+      if (Array.isArray(iceServers)) return iceServers;
+    }
+  } catch {
+    // Direct ICE still works if the relay is offline or out of quota.
+  }
+  return [];
+}
+
 export class Online {
   private owned?: DatabaseReference;
   private stop: (() => void)[] = [];
@@ -73,8 +103,9 @@ export class Online {
     private receive: (m: object) => Promise<void>,
     private fail: (msg: string) => void,
   ) {}
-  async open(invite: string, settings: MatchInfo) {
+  async open(invite: string, settings: MatchInfo, retry = false) {
     const uid = await identity();
+    await release;
     if (this.closed) return;
     const code = invite || randomCode(),
       room = ref(db, "rooms/" + code),
@@ -88,6 +119,7 @@ export class Online {
         const slot = child(seats, String(id));
         if (this.closed) return;
         if ((await get(child(slot, "uid"))).exists()) continue;
+        if (this.closed) return;
         try {
           await set(slot, { uid });
           this.owned = slot;
@@ -123,16 +155,22 @@ export class Online {
           (s) => {
             if (!accepted && s.child("offer").exists()) {
               accepted = true;
-              this.receive({
-                from: 0,
-                sdp: { type: "offer", sdp: s.child("offer").val() },
-              }).catch(lost);
+              const offer = s.child("offer").val();
+              void (async () =>
+                this.receive({
+                  from: 0,
+                  servers: retry ? await relayServers(code, id) : [],
+                  sdp: { type: "offer", sdp: offer },
+                }))().catch(lost);
             }
           },
           lost,
         ),
       );
     } else {
+      // The guest retains its anonymous identity when reclaiming a seat.
+      const recent = new Map<string, number>();
+      const attempts = new Map<number, symbol>();
       this.stop.push(
         onValue(
           seats,
@@ -142,6 +180,7 @@ export class Online {
                 user = slot.child("uid").val();
               if (this.members.has(i) && this.members.get(i) !== user) {
                 this.members.delete(i);
+                attempts.delete(i);
                 this.answered.delete(i);
                 void this.receive({ left: i });
               }
@@ -152,7 +191,20 @@ export class Online {
               };
               if (!this.members.has(i)) {
                 this.members.set(i, user);
-                this.receive({ join: i }).catch(drop);
+                const now = Date.now();
+                for (const [uid, time] of recent)
+                  if (now - time > 90000) recent.delete(uid);
+                const returning = recent.has(user);
+                recent.set(user, now);
+                const attempt = Symbol();
+                attempts.set(i, attempt);
+                void (async () => {
+                  const servers = returning ? await relayServers(code, i) : [];
+                  if (!this.closed && attempts.get(i) === attempt)
+                    await this.receive({ join: i, servers });
+                })().catch(() => {
+                  if (attempts.get(i) === attempt) drop();
+                });
               }
               if (slot.child("answer").exists() && !this.answered.has(i)) {
                 this.answered.add(i);
@@ -177,7 +229,7 @@ export class Online {
   }
   private cleanup(r: DatabaseReference) {
     this.stop.splice(0).forEach((fn) => fn());
-    void remove(r)
+    release = remove(r)
       .then(() => onDisconnect(r).cancel())
       .catch(() => {});
   }

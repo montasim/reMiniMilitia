@@ -26,6 +26,12 @@ export class Voice {
   }
   receive(id: number, event: RTCTrackEvent) {
     if (!this.ctx) return;
+    const old = this.peers.get(id);
+    if (old) {
+      old.source.disconnect();
+      old.player.srcObject = null;
+      old.mix?.stream.getTracks().forEach((track) => track.stop());
+    }
     const stream = new MediaStream([event.track]);
     // A muted media element keeps the remote track pulling samples on Chromium.
     const player = new Audio();

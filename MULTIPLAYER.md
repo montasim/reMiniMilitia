@@ -22,9 +22,19 @@ The current host writes `rooms/{code}/settings` with the map, minutes and enemy 
 
 Deny root and whole-room reads. Firebase grants cascade, so scope rules to child paths. Keep transient signaling separate from replicated gameplay. Test unauthorized reads, forged IDs, duplicate slots, simultaneous joins, removed users and invalid host transitions in the emulator. Expire stale claims on access and clean up when the last player leaves. Do not rely on a departing browser to complete cleanup.
 
+## Moving off TURN
+
+Both peers advertise migration support in the lobby handshake. If either browser reports a relay candidate on the selected ICE pair, the host tests a separate STUN-only connection after 30 seconds. Failed probes leave the existing connection in place. The next delays are 60 seconds, two minutes, then five minutes between attempts. Browser network change and online events can request an earlier check. Browser support for those signals varies.
+
+The existing ordered data channel carries the offer, answer and handoff messages. Each probe has its own sequence number. The two peers exchange a check and response on the new route before switching. Each side sends its final marker on the old stream and holds any early direct packets until the marker arrives. This preserves the order of game deltas, chat and actions. The host releases the relay after acknowledgment. Voice uses the existing microphone and listener preferences with a new audio transceiver.
+
+The relay must still work long enough to exchange the handoff messages. This procedure cannot recover a completely disconnected session. Old clients continue using their original route.
+
 ## Live match
 
-Use a star with the host at the center. Begin testing at 60 simulation steps per second and 15 snapshots per second. Sequence inputs and snapshot acknowledgements. Use unordered time-sensitive messages for movement, reliable ordered messages for round transitions and scoring, and a separate reliable channel for chat. Discard stale updates. Predict locally, reconcile against host state and interpolate opponents. Bound message queues. Reduce snapshot frequency under congestion.
+The host simulates at 60 steps per second and normally sends about 21 updates per second to each guest. Protocol 1 uses MessagePack changes against each guest's last sent frame on the reliable, ordered room channel. It sends a full frame at match start, every 60 updates and at match end. Congested peers skip updates without advancing their baselines. Four-byte controls are sent on change, on one-shot actions and periodically while held. Peers without a matching protocol keep the JSON format.
+
+Run `npm run bandwidth` to compare both formats on the same five-minute input traces. On Skyfall and Neon Harbor with six pilots and Normal enemies, payloads per guest dropped from 22.08–22.84 MB to 1.17–1.21 MB. The test compares every decoded frame with the earlier JSON precision. These measurements exclude signaling, transport overhead, retransmissions, chat and audio.
 
 Try a 20-second reconnect window. Restore the latest authoritative state and discard queued stale input. For host loss, freeze the round, elect the first eligible connected slot using a transaction, advance the epoch and resume from the latest shared checkpoint. Reject old-host packets. If peers cannot agree on state, return to the lobby without declaring a winner. Test mobile background suspension as a disconnect.
 

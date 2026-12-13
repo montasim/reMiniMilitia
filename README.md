@@ -29,7 +29,11 @@ Robots hover, rats patrol ledges and cockroaches can fly after you. When a red e
 
 When releasing code-only previews, deploy the tested Firebase database rules before publishing the client. Older clients can still create rooms without settings. Those rooms show their settings after joining.
 
-Local development uses Vite WebSocket signaling at /signal. Production uses Firebase anonymous sign-in and Realtime Database for room setup. Game state and chat travel directly over WebRTC. Share the invite only with trusted players. Keep the host visible to avoid browser throttling. Leaving as host ends the room. Some networks block direct connections. There is no paid relay or host migration.
+Local development uses Vite WebSocket signaling at /signal. Production uses Firebase anonymous sign-in and Realtime Database for room setup. Game state and chat travel over WebRTC. Share the invite only with trusted players. Keep the host visible to avoid browser throttling. Leaving as host ends the room.
+
+When joining, “Waiting for host” means a seat is reserved and the host browser needs to respond. “Connecting to host” means the host has answered. The first attempt uses Google and Cloudflare STUN for address discovery. A failed handshake retries once with Turnix relay candidates when available. The game retains the invite code on failure. If the retry fails, switch one device to another network. If the host leaves, create a fresh room and share its new code.
+
+During a relayed session, compatible browsers check for a direct route after 30 seconds, then at increasing intervals up to five minutes. A network change can trigger an earlier check. Gameplay continues over TURN during failed checks. See [connection migration](MULTIPLAYER.md#moving-off-turn) for the handoff and limitations.
 
 ## Player settings
 
@@ -43,7 +47,11 @@ Controls supports letter and digit shortcuts. Assigning a used key swaps the two
 
 ## Hosting
 
-Run `npm run build` and publish only `dist/client` to Netlify. The included redirect serves invite links. Firebase rules for the separate reminimilitia project are in database.rules.json. Test changes with `firebase emulators:exec --only database --project demo-reminimilitia "node rules.test.mjs"` before publishing. For local integration testing only, build with VITE_ROOM_EMULATOR=1 and run the Auth and Database emulators. Rebuild without that flag before deploying.
+Run `npm run build` and deploy the static directory `dist/client` together with `netlify/functions` using the project configuration. The included redirect serves invite links. Firebase rules for the separate reminimilitia project are in database.rules.json. Test changes with `firebase emulators:exec --only database --project demo-reminimilitia "node rules.test.mjs"` before publishing. For local integration testing only, build with VITE_ROOM_EMULATOR=1 and run the Auth and Database emulators. Rebuild without that flag before deploying.
+
+Set `TURNIX_API_TOKEN` in the site's production environment. Never prefix it with VITE_. Use the free plan with overages disabled. The relay function checks the caller's Firebase permission to read the occupied seat, then requests one-hour ICE credentials. At the quota limit or without configuration the retry still attempts a direct connection. Lobby and match sessions lasting beyond credential expiry may need a new invite.
+
+With the emulator build, run `firebase emulators:exec --only database,auth --project demo-reminimilitia "node join-retry.mjs"` to simulate failed connections and exhausted quota in Chromium. This checks retry limits, code retention and binary gameplay. For an opt-in real relay test, supply TURNIX_API_TOKEN and TEST_TURN=1 to the test process. The test uses relay traffic and synthetic microphones. It blocks the first direct probe, triggers an online event, then checks both selected candidates, closure of the original connections, game traffic, chat and two-way audio. Real carrier network compatibility needs testing on separate devices.
 
 ## Artwork
 

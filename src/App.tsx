@@ -240,8 +240,10 @@ export function App({ invite = "" }: { invite?: string }) {
     [full, expand] = useState(false),
     [offline, setOffline] = useState(false),
     [note, notify] = useState(""),
+    [stage, setStage] = useState(""),
     [waiting, wait] = useState(false);
   const room = useRef<Room | null>(null);
+  const retry = useRef<number | undefined>(undefined);
   useEffect(() => {
     setPreview(undefined);
     if (page !== "Join room" || offline || !validCode(code)) return;
@@ -309,6 +311,7 @@ export function App({ invite = "" }: { invite?: string }) {
       window.removeEventListener("online", network);
       window.removeEventListener("offline", network);
       document.removeEventListener("fullscreenchange", fs);
+      window.clearTimeout(retry.current);
       room.current?.close();
     };
   }, []);
@@ -321,6 +324,7 @@ export function App({ invite = "" }: { invite?: string }) {
     room.current?.configure(p);
   }
   function back() {
+    window.clearTimeout(retry.current);
     room.current?.close();
     room.current = null;
     setPreview(undefined);
@@ -337,8 +341,8 @@ export function App({ invite = "" }: { invite?: string }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  function connect() {
-    if (offline) return;
+  function connect(secondAttempt = false) {
+    if (offline || room.current) return;
     const join = page === "Join room";
     if (join && !validCode(code))
       return notify("Enter a five-character room code.");
@@ -348,6 +352,7 @@ export function App({ invite = "" }: { invite?: string }) {
       localStorage.skinPilot = String(skin);
     }
     wait(true);
+    setStage(join ? "Finding room…" : "Creating room…");
     notify("");
     room.current = new Room(
       { name: name.trim(), skin },
@@ -358,14 +363,21 @@ export function App({ invite = "" }: { invite?: string }) {
         go("Lobby");
         render();
       },
-      (s) => {
+      (s, retryable) => {
         room.current = null;
+        if (join && retryable && !secondAttempt) {
+          setStage("Trying again…");
+          retry.current = window.setTimeout(() => connect(true), 1200);
+          return;
+        }
         wait(false);
         go(join ? "Join room" : "Create room");
         notify(s);
       },
       join ? "skyfall" : chosen,
       mode,
+      setStage,
+      secondAttempt,
     );
     room.current.configure(prefs);
   }
@@ -701,6 +713,7 @@ export function App({ invite = "" }: { invite?: string }) {
                       <Portrait skin={skin} />
                       <input
                         id="name"
+                        disabled={waiting}
                         required
                         maxLength={14}
                         value={name}
@@ -755,6 +768,7 @@ export function App({ invite = "" }: { invite?: string }) {
                           </div>
                           <input
                             id="code"
+                            disabled={waiting}
                             autoComplete="off"
                             spellCheck={false}
                             className="tracking-widest"
@@ -780,9 +794,10 @@ export function App({ invite = "" }: { invite?: string }) {
                     )}
                     <button
                       className="major gold"
+                      aria-live="polite"
                       disabled={waiting || offline}
                     >
-                      {waiting ? "Connecting…" : page}
+                      {waiting ? stage : page}
                     </button>
                     {(offline || note) && (
                       <p role="status">
