@@ -4,7 +4,7 @@ Use Node 24 or newer. Run `npm ci`, then `npm run dev`. Open the local URL print
 
 ## Home Screen app
 
-Open the HTTPS production build in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. An older shortcut may need to be removed and added again to refresh its icon. The scene extends under system areas while controls respect display cutouts. Check both orientations on an installed iPhone after deployment.
+Open the HTTPS production build in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. An older shortcut may need to be removed and added again to refresh its icon or status bar settings. Check both orientations on an installed iPhone after deployment. On Join Room, focus the code field, dismiss the keyboard and check that all five boxes and the button are visible. The game fills the browser's drawing area. iOS controls the system status bar.
 
 The production worker caches the menu, fonts and viewed menu artwork. Open Home once online before testing an offline launch. Rooms still require connectivity. Close all game windows to allow a waiting worker update to activate. Rebuild [icons](design/app-icon.md) with `node scripts/icons.mjs`.
 

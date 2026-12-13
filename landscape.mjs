@@ -115,6 +115,81 @@ try {
     /sprites-hd/,
   );
   console.log("Landscape checks passed");
+  await p.close();
+  // Model a Home Screen window where WebKit reports 54 fewer visible pixels
+  // than the layout viewport. In portrait this cuts into the game's right side.
+  const phone = await b.newPage({
+    viewport: { width: 393, height: 852 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+  });
+  await phone.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+    Object.defineProperty(window.visualViewport, "height", {
+      get: () => window.innerHeight - (innerHeight > innerWidth ? 54 : 0),
+      configurable: true,
+    });
+  });
+  await phone.goto(base);
+  await phone.getByRole("button", { name: "Join room", exact: true }).tap();
+  await phone.locator("#code").waitFor();
+  await phone.addStyleTag({
+    content: `
+    @media (orientation:portrait) {
+      :root { --safe-left: 54px !important; --device-bottom:34px !important; }
+    }`,
+  });
+  async function edges() {
+    await phone.waitForTimeout(400);
+    const result = await phone.evaluate(() => {
+      const main = document.querySelector("main");
+      const rect = main.getBoundingClientRect();
+      const controls = [
+        ...document.querySelectorAll(
+          ".cells span,form button.gold,#name,header button",
+        ),
+      ];
+      return {
+        scene: [rect.x, rect.y, rect.right, rect.bottom].map(Math.round),
+        edge:
+          document
+            .elementFromPoint(innerWidth / 2, innerHeight - 1)
+            ?.closest("main") === main,
+        boxes: document.querySelectorAll(".cells span").length,
+        clipped: controls
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return (
+              r.left < 0 ||
+              r.top < 0 ||
+              r.right > innerWidth + 1 ||
+              r.bottom >
+                visualViewport.height - (innerHeight > innerWidth ? 34 : 0) + 1
+            );
+          })
+          .map((el) => el.outerHTML.slice(0, 70)),
+      };
+    });
+    const { width, height } = phone.viewportSize();
+    assert.deepEqual(result, {
+      scene: [0, 0, width, height],
+      edge: true,
+      boxes: 5,
+      clipped: [],
+    });
+  }
+  await edges();
+  await phone.locator("#code").fill("ABCDE");
+  await phone.locator("#code").blur();
+  await edges();
+  await phone.setViewportSize({ width: 852, height: 393 });
+  await edges();
+  await phone.setViewportSize({ width: 393, height: 852 });
+  await edges();
+  if (process.env.SHOTS)
+    await phone.screenshot({ path: ".tools/iphone-join.png", scale: "css" });
+  console.log("Home Screen viewport mismatch, typing and rotation passed");
 } finally {
   await b.close();
 }

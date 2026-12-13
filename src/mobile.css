@@ -5,18 +5,6 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
-/* The scene fills the display. Only interactive content needs insets. */
-@media (display-mode: standalone), (display-mode: fullscreen) {
-  :root {
-    --game-vh: 1lvh;
-  }
-  @media (pointer: coarse) and (orientation: portrait) {
-    :root {
-      --game-vh: 1vw;
-      --game-vw: 1lvh;
-    }
-  }
-}
 @media (pointer: coarse) {
   main.inner,
   dialog.options {

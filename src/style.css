@@ -18,11 +18,13 @@
   --hangar-art: url(/src/art/hangar.webp);
   --pilot-art: url(/src/art/sprites.webp);
   --game-vw: 1vw;
-  --game-vh: 1dvh;
+  --game-vh: max(1dvh, var(--visible-vh, 1dvh));
+  --viewport-gap: max(0px, 100dvh - 100 * var(--visible-vh, 1dvh));
   --safe-left: env(safe-area-inset-left);
   --safe-right: env(safe-area-inset-right);
   --safe-top: env(safe-area-inset-top);
-  --safe-bottom: env(safe-area-inset-bottom);
+  --device-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: calc(var(--device-bottom) + var(--viewport-gap));
   --ink: #041933;
   --cyan: #1beaff;
   --cream: #fff4d8;
@@ -606,16 +608,17 @@ input {
    Modal dialogs render in the top layer and need their own transform. */
 @media (pointer: coarse) and (orientation: portrait) {
   :root {
-    --game-vw: 1dvh;
+    --game-vw: max(1dvh, var(--visible-vh, 1dvh));
     --game-vh: 1vw;
-    overflow: hidden;
+    overflow: clip;
     --safe-left: env(safe-area-inset-top);
-    --safe-right: env(safe-area-inset-bottom);
+    --safe-right: calc(var(--device-bottom) + var(--viewport-gap));
     --safe-top: env(safe-area-inset-right);
     --safe-bottom: env(safe-area-inset-left);
   }
+  /* Fixed layers can be clipped at the iOS status-bar boundary. */
   html body, html dialog.options {
-    position: fixed;
+    position: absolute;
     margin: 0;
     inset: 0 auto auto 100vw;
     width: calc(100 * var(--game-vw));

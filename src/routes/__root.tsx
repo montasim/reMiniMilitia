@@ -9,8 +9,10 @@ import "../interface.css";
 import "../mobile.css";
 import { useEffect } from "react";
 import { preloadOpening } from "../opening";
+import { trackViewport } from "../landscape";
 export const Route = createRootRoute({ component: Root });
 function Root() {
+  useEffect(trackViewport, []);
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       const install = () => {
@@ -43,10 +45,6 @@ function Root() {
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="reMiniMilitia" />
-        <meta
-          name="apple-mobile-web-app-status-bar-style"
-          content="black-translucent"
-        />
         <HeadContent />
       </head>
       <body>
