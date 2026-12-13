@@ -93,10 +93,12 @@ export function VoiceButton({
       }}
     >
       {label === "Live" ? <Mic /> : <MicOff />}
-      {label ||
-        (prefs.openMic ? "Mic off" : "Hold") +
-          " · " +
-          shortKey(prefs.keys.talk)}
+      {label || (
+        <>
+          {prefs.openMic ? "Mic off" : "Hold to talk"}
+          <span className="keyboard-hint"> · {shortKey(prefs.keys.talk)}</span>
+        </>
+      )}
     </button>
   );
 }

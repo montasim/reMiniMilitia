@@ -1,0 +1,7 @@
+# reMiniMilitia app icon
+
+Built-in imagegen using [the approved pilots](production/flight.png) as the character reference. Source [app-icon.png](production/app-icon.png). Export sizes with `node scripts/icons.mjs`.
+
+## Prompt
+
+Create the original premium arcade game reMiniMilitia's Home Screen icon, square full bleed flat artwork. Reference image is our own game art. Use ONLY the left pilot's exact face, dark tousled hair, thick eyebrows and confident white toothy grin, small ivory cheek bandage, shiny orange goggles worn up on forehead, orange scarf and teal collar. A single closeup, centered, facing slightly right, heroic cheerful smirk. Make it punchy and clean, cel-shaded, bold crisp black ink contours, dramatic warm rim highlights. Saturated electric cyan to rich ocean blue background with subtle diagonal motion streaks, edge to edge. Let the shoulders extend out of the bottom edge, leave good blue clearance above the hair. Eyes near center. Facial features must fit within center 75% circle for OS masking. High contrast simple shapes, legible even at 48px. NO second pilot, no body or hands, no lettering, no text or logo, no borders or badges, no frame, no corner rounding, no transparency, no white margin.

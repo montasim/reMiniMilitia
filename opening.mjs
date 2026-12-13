@@ -6,6 +6,8 @@ import { extname } from "node:path";
 import { chromium } from "playwright";
 
 const types = {
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
   ".js": "text/javascript",
   ".css": "text/css",
   ".webp": "image/webp",
@@ -26,7 +28,11 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "text/html" }).end(shell);
     return;
   }
-  if (!/^\/assets\/[\w.-]+$/.test(path)) {
+  if (
+    !/^\/(assets\/[\w.-]+|sw\.js|manifest\.webmanifest|apple-touch-icon\.png|icon-\d+\.png)$/.test(
+      path,
+    )
+  ) {
     res.writeHead(404).end();
     return;
   }
@@ -46,7 +52,11 @@ const server = createServer(async (req, res) => {
     })
     .end(file);
 });
-const browser = await chromium.launch();
+// Keep the normal HTTP cache enabled while preventing external lookups
+// from the production Firebase client in this local-only test.
+const browser = await chromium.launch({
+  args:["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--no-proxy-server"],
+});
 try {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = "http://127.0.0.1:" + server.address().port;
@@ -94,6 +104,50 @@ try {
   await guest.getByRole("button", { name: "Back" }).click();
   await guest.locator(".home .logo").waitFor({ timeout: 5000 });
   await guest.close();
+  const harbor = await browser.newPage();
+  await harbor.goto(url + "/join/ABCDE?map=harbor&minutes=10&enemies=Normal");
+  await harbor.locator("#code").waitFor({ timeout: 5000 });
+  assert.equal(await harbor.locator(".match-banner").count(), 0);
+  assert.equal(await harbor.locator("#code").inputValue(), "ABCDE");
+  assert.doesNotMatch(
+    await harbor.locator("form").innerText(),
+    /WebRTC|local server/i,
+  );
+  await harbor.close();
+  await p.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await p.waitForFunction(
+    async () => {
+      const keys = await (await caches.open((await caches.keys())[0])).keys();
+      return keys.filter((req) => req.url.endsWith(".webp")).length >= 3;
+    },
+    null,
+    { timeout: 6000 },
+  );
+  const icon = await p
+    .locator('link[rel="apple-touch-icon"]')
+    .getAttribute("href");
+  const manifest = await (
+    await p.request.get(url + "/manifest.webmanifest")
+  ).json();
+  for (const { src, sizes } of [
+    ...manifest.icons,
+    { src: icon, sizes: "180x180" },
+  ]) {
+    const png = await (await p.request.get(url + src)).body();
+    assert.equal(png.readUInt32BE(16) + "x" + png.readUInt32BE(20), sizes);
+  }
+  await p.context().setOffline(true);
+  await p.reload();
+  await p
+    .locator(".home footer")
+    .getByText("Offline")
+    .waitFor({ timeout: 5000 });
+  assert.ok(await p.locator(".logo").evaluate((el) => el.naturalWidth > 0));
+  await p.getByRole("button", { name: "Settings" }).click();
+  await p.locator("dialog").waitFor({ timeout: 3000 });
+  console.log("Install icons and offline relaunch passed");
   fail = true;
   const other = await browser.newPage();
   await other.goto(url);

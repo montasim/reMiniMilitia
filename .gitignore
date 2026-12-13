@@ -11,4 +11,5 @@ dist/
 .output/
 
 !design/concepts-*/*.png
+!design/production/*.png
 /design/*.zip

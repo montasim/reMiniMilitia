@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase/app";
+import { matchInfo, type MatchInfo } from "./invite";
 import {
   connectAuthEmulator,
   initializeAuth,
@@ -40,6 +41,28 @@ const randomCode = () =>
     (n) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n % 32],
   ).join("");
 
+let login: Promise<string> | undefined;
+function identity() {
+  return (login ??= signInAnonymously(auth)
+    .then((result) => result.user.uid)
+    .catch((error) => {
+      login = undefined;
+      throw error;
+    }));
+}
+
+export async function watchSettings(
+  code: string,
+  show: (info?: MatchInfo) => void,
+) {
+  await identity();
+  return onValue(
+    ref(db, "rooms/" + code + "/settings"),
+    (snapshot) => show(matchInfo(snapshot.val())),
+    () => show(),
+  );
+}
+
 export class Online {
   private owned?: DatabaseReference;
   private stop: (() => void)[] = [];
@@ -50,8 +73,8 @@ export class Online {
     private receive: (m: object) => Promise<void>,
     private fail: (msg: string) => void,
   ) {}
-  async open(invite: string) {
-    const uid = (auth.currentUser ?? (await signInAnonymously(auth)).user).uid;
+  async open(invite: string, settings: MatchInfo) {
+    const uid = await identity();
     if (this.closed) return;
     const code = invite || randomCode(),
       room = ref(db, "rooms/" + code),
@@ -80,7 +103,7 @@ export class Online {
         }),
       );
     } else {
-      await set(room, { host: uid });
+      await set(room, { host: uid, settings });
       this.owned = room;
     }
     const owned = this.owned;

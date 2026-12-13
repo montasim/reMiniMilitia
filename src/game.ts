@@ -6,7 +6,19 @@ import {
   reserveLimit,
   supplies,
   replenish,
+  skyZones,
+  random,
 } from "./loot.ts";
+import {
+  population,
+  updateWildlife,
+  clearPath,
+  creatures,
+  type Activity,
+  type Enemy,
+} from "./wildlife.ts";
+import { W, H, harbor, gates, type MapId } from "./maps.ts";
+export { W, H };
 export const movement = {
   horizontal: 230,
   rise: 290,
@@ -16,8 +28,6 @@ export const movement = {
   dive: 1350,
   lift: 1090,
 } as const;
-export const W = 5360,
-  H = 1420;
 export const waters = [
   [445, 720, 868, 22],
   [1960, 2235, 868, 22],
@@ -93,15 +103,20 @@ export const ledges = [
   [5110, 1130, 250],
 ];
 // Use a tapered lower hull matching the island's rocky silhouette.
-export function underside([left, top, width]: number[], x: number, radius = 0) {
+export function underside(
+  [left, top, width, depth]: number[],
+  x: number,
+  radius = 0,
+) {
   const inset = Math.min(x - left, left + width - x);
   if (inset <= -radius + 1e-6) return -Infinity;
+  if (depth !== undefined) return top + depth;
   if (width === W) return H;
   if (top === deck) return ceiling;
   return top + width * 0.04 + Math.min(width * 0.5, inset + radius) * 0.4;
 }
-export function solid(x: number, y: number) {
-  return ledges.some((l) => y >= l[1] && y <= underside(l, x));
+export function solid(x: number, y: number, platforms = ledges) {
+  return platforms.some((l) => y >= l[1] && y <= underside(l, x));
 }
 export const reach = 33,
   shoulder = 5;
@@ -130,8 +145,10 @@ const spawn = [
   [2220, 706],
   [4950, 706],
 ];
-function fresh(n: number) {
-  const [x, y] = spawn[n];
+const skyfall = { spawn, ledges, vents, zones: skyZones };
+export const terrain = { skyfall, harbor };
+function fresh(n: number, map: MapId) {
+  const [x, y] = terrain[map].spawn[n];
   return {
     x,
     y,
@@ -146,6 +163,7 @@ function fresh(n: number) {
     g: true,
     wait: 0,
     safe: 2,
+    inGate: false,
     cd: 0,
     model: "Pulse" as Model,
     magazine: 0,
@@ -170,10 +188,14 @@ export function start(
   roster: Pilot[],
   minutes: number,
   seed = Math.floor(Math.random() * 4294967296),
+  map: MapId = "skyfall",
+  mode: Activity = "Normal",
 ) {
   return {
-    ...supplies(seed),
-    players: roster.map((p) => ({ ...p, ...fresh(p.id), k: 0, d: 0 })),
+    map,
+    wildlife: population(mode, seed),
+    ...supplies(seed, terrain[map].zones),
+    players: roster.map((p) => ({ ...p, ...fresh(p.id, map), k: 0, d: 0 })),
     shots: [] as Shot[],
     orbs: [] as {
       x: number;
@@ -187,7 +209,18 @@ export function start(
       id: number;
       x: number;
       y: number;
-      kind: "rock" | "hit" | "burst" | "fire" | "collect" | "reload" | "nova";
+      kind:
+        | "rock"
+        | "hit"
+        | "burst"
+        | "fire"
+        | "collect"
+        | "reload"
+        | "nova"
+        | "tick"
+        | "zap"
+        | "bite"
+        | "poof";
       source: number;
       age: number;
     }[],
@@ -210,6 +243,8 @@ export function nearbyBlaster(s: State, p: Player) {
 export const rank = (a: Player, b: Player) => b.k - a.k || a.d - b.d;
 export function tick(s: State, inputs: Record<number, Input>, dt: number) {
   if (s.over) return;
+  const { spawn, ledges, vents, zones } = terrain[s.map];
+  const terrainAt = (x: number, y: number) => solid(x, y, ledges);
   s.effects = s.effects.filter(
     (e) => (e.age += dt) < (e.kind === "nova" ? 0.46 : 0.18),
   );
@@ -228,17 +263,32 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
     q.hp = Math.max(0, q.hp - amount + absorb);
     effect(q.hp ? "hit" : "burst", x, y, from);
     if (!q.hp) {
-      q.d++;
+      if (from >= 0) q.d++;
       q.wait = 3;
       q.jet = false;
       const owner = s.players.find((p) => p.id === from);
       if (owner && owner !== q) {
         owner.k++;
         s.feed = owner.name + "  ›  " + q.name;
+      } else if (owner === q) {
+        s.feed = q.name + " was caught in their own Starburst";
       }
     }
   }
-  replenish(s, dt);
+  function damageEnemy(e: Enemy, amount: number, from: number) {
+    e.hp = Math.max(0, e.hp - amount);
+    effect(e.hp ? "rock" : "poof", e.x, e.y, from);
+    if (!e.hp && random(s.wildlife) < 0.25) {
+      s.drops.push({
+        kind: random(s.wildlife) < 0.5 ? "health" : "fuel",
+        x: e.x,
+        y: e.y,
+        wait: 0,
+        expires: 12,
+      });
+    }
+  }
+  replenish(s, dt, zones);
   s.time = Math.max(0, s.time - dt);
   for (let p of s.players) {
     if (p.wait) {
@@ -257,6 +307,7 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
                 ),
               ])
               .sort((a, b) => b[1] - a[1])[0][0],
+            s.map,
           ),
         );
       continue;
@@ -308,7 +359,7 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
         continue;
       }
       const inset =
-        top === deck
+        top === deck || l.length === 4
           ? 0
           : Math.max(0, (p.y - height - top - width * 0.04) / 0.4);
       x = p.vx > 0 ? left + inset - half : left + width - inset + half;
@@ -330,6 +381,21 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
       }
     }
     p.y = y;
+    if (s.map === "harbor") {
+      const pair = gates.find((ends) =>
+        ends.some(
+          ([gx, gy]) =>
+            Math.abs(p.x - gx) < 24 && Math.abs(p.y + height - gy) < 5,
+        ),
+      );
+      if (pair && p.g && !p.inGate) {
+        const [gx, gy] = pair.find(([gx]) => Math.abs(p.x - gx) > 24)!;
+        p.x = gx;
+        p.y = gy - height;
+        p.inGate = true;
+        effect("collect", p.x, p.y, p.id);
+      } else if (!pair) p.inGate = false;
+    }
     p.safe = Math.max(0, p.safe - dt);
     p.cd -= dt;
     const swap = i.swap ? nearbyBlaster(s, p) : undefined;
@@ -342,7 +408,7 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
         vx: Math.cos(p.a) * 375,
         vy: Math.sin(p.a) * 375 - 145,
         from: p.id,
-        life: 1.1,
+        life: 2,
       });
     }
     for (const d of s.drops) {
@@ -410,24 +476,39 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
       });
     }
   }
+  updateWildlife(s, dt, ledges, terrainAt, (p, e, amount) => {
+    effect(e.kind === "Robot" ? "zap" : "bite", e.x, e.y, -1);
+    hit(p, amount, -1, p.x, p.y);
+    if (p.wait) s.feed = e.kind + "  ›  " + p.name;
+  });
   s.orbs = s.orbs.filter((o) => {
+    const before = o.life;
     o.life -= dt;
+    for (const cue of [0.5, 0.3, 0.15]) {
+      if (before > cue + 1e-8 && o.life <= cue + 1e-8)
+        effect("tick", o.x, o.y, o.from);
+    }
     o.vy += 680 * dt;
     const x = o.x + o.vx * dt,
       y = o.y + o.vy * dt;
-    if (x < 5 || x > W - 5 || solid(x, o.y)) o.vx *= -0.55;
+    if (x < 5 || x > W - 5 || terrainAt(x, o.y)) o.vx *= -0.55;
     else o.x = x;
-    if (solid(o.x, y)) {
+    if (terrainAt(o.x, y)) {
       o.vy *= -0.48;
       o.vx *= 0.81;
     } else o.y = y;
-    if (o.life > 0) return true;
+    if (o.life > 1e-8) return true;
     effect("nova", o.x, o.y, o.from);
+    for (const enemy of s.wildlife.enemies)
+      if (enemy.hp && dist(o, enemy) <= 122 && clearPath(o, enemy, terrainAt))
+        damageEnemy(enemy, 55, o.from);
     for (const q of s.players) {
-      if (q.id === o.from || dist(o, q) > 122) continue;
+      if (dist(o, q) > 122) continue;
       let blocked = false;
       for (let j = 1; j < 32; j++)
-        if (solid(o.x + ((q.x - o.x) * j) / 32, o.y + ((q.y - o.y) * j) / 32)) {
+        if (
+          terrainAt(o.x + ((q.x - o.x) * j) / 32, o.y + ((q.y - o.y) * j) / 32)
+        ) {
           blocked = true;
           break;
         }
@@ -450,11 +531,11 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
       b.x += (b.vx * duration) / steps;
       b.y += (b.vy * duration) / steps;
       if (b.x < 0 || b.x > W || b.y > H) return false;
-      if (solid(b.x, b.y)) {
+      if (terrainAt(b.x, b.y)) {
         effect("rock", b.x, b.y, b.from);
-        if (b.model === "Echo" && !b.bounced && !solid(prevX, prevY)) {
+        if (b.model === "Echo" && !b.bounced && !terrainAt(prevX, prevY)) {
           b.bounced = true;
-          if (solid(b.x, prevY)) b.vx *= -1;
+          if (terrainAt(b.x, prevY)) b.vx *= -1;
           else b.vy *= -1;
           b.x = prevX;
           b.y = prevY;
@@ -466,11 +547,19 @@ export function tick(s: State, inputs: Record<number, Input>, dt: number) {
         (p) => p.id !== b.from && !p.safe && !p.wait && dist(p, b) < 23,
       );
       if (q) break;
+      const enemy = s.wildlife.enemies.find(
+        (e) => e.hp && dist(e, b) <= creatures[e.kind].radius + 3,
+      );
+      if (enemy) {
+        damageEnemy(enemy, damage, b.from);
+        return false;
+      }
     }
     if (!q) return true;
     hit(q, damage, b.from, b.x, b.y);
     return false;
   });
+  s.wildlife.enemies = s.wildlife.enemies.filter((e) => e.hp > 0);
   if (!s.time) {
     const [first, second] = [...s.players].sort(rank);
     s.over = !second || rank(first, second) !== 0;

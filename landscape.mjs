@@ -1,14 +1,15 @@
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 const base = process.env.URL || "http://localhost:3017";
 if (!["localhost", "127.0.0.1"].includes(new URL(base).hostname))
   throw Error("Use local signaling");
-const b = await chromium.launch();
+const b = await (process.env.ENGINE === "webkit" ? webkit : chromium).launch();
 try {
   const p = await b.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
+    deviceScaleFactor: 3,
   });
   p.setDefaultTimeout(5000);
   p.on("pageerror", console.error);
@@ -17,7 +18,7 @@ try {
   const btn = (name) => p.getByRole("button", { name, exact: true }).tap();
   const shot = (name) =>
     process.env.SHOTS
-      ? p.screenshot({ path: ".tools/" + name + ".png" })
+      ? p.screenshot({ path: ".tools/" + name + ".png", scale: "css" })
       : null;
   await shot("rotateHome");
   async function check(selector) {
@@ -69,6 +70,10 @@ try {
   await p.waitForTimeout(900);
   await shot("rotateMatch");
   await check(canvas);
+  assert.deepEqual(
+    await p.locator(canvas).evaluate((el) => [el.width, el.height]),
+    [1688, 780],
+  );
   const stick = p.locator(".stick.left");
   const rect = await stick.boundingBox();
   await p.mouse.move(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
@@ -82,6 +87,33 @@ try {
   await p.waitForTimeout(350);
   await check(canvas);
   await btn("Back to lobby");
+  await p.goto(base + "/join/ABCDE");
+  await p.addStyleTag({
+    content:
+      ":root { --safe-left: 59px!important; --safe-right: 59px!important; --safe-bottom: 21px!important; }",
+  });
+  await p.locator("#name").waitFor();
+  await p.waitForTimeout(450);
+  await shot("joinSafe");
+  await check("main");
+  const form = await p.locator(".room-form").boundingBox();
+  assert.ok(
+    form.x + form.width <= 786 && form.y + form.height <= 370,
+    JSON.stringify(form),
+  );
+  assert.match(
+    await p
+      .locator("main")
+      .evaluate((el) => getComputedStyle(el).backgroundImage),
+    /hangar-hd/,
+  );
+  assert.match(
+    await p
+      .locator(".avatar")
+      .first()
+      .evaluate((el) => getComputedStyle(el).backgroundImage),
+    /sprites-hd/,
+  );
   console.log("Landscape checks passed");
 } finally {
   await b.close();

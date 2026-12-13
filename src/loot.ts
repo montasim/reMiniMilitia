@@ -13,10 +13,11 @@ export type Drop = {
   y: number;
   kind: Item;
   wait: number;
+  expires?: number;
   model?: Model;
 };
 // Choose a single pad in each zone. Six opening pads match the six spawns.
-const zones = [
+export const skyZones = [
   [[246, 625, 12]],
   [[5114, 625, 12]],
   [[933, 340, 28]],
@@ -79,12 +80,17 @@ const zones = [
     [3640, 485, 28],
   ],
 ];
-function random(s: { seed: number }) {
+export function random(s: { seed: number }) {
   return (
     (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296
   );
 }
-function roll(s: { seed: number }, i: number, offset: number): Drop {
+function roll(
+  s: { seed: number },
+  i: number,
+  offset: number,
+  zones: number[][][],
+): Drop {
   const pads = zones[i],
     [x, y, r] = pads[Math.floor(random(s) * pads.length)];
   const kind: Item =
@@ -108,15 +114,26 @@ function roll(s: { seed: number }, i: number, offset: number): Drop {
     wait: 0,
   };
 }
-export function supplies(seed: number) {
+export function supplies(seed: number, zones = skyZones) {
   const state = { seed },
     offset = Math.floor(random(state) * 3);
-  const drops = zones.map((_, i) => roll(state, i, offset));
+  const drops = zones.map((_, i) => roll(state, i, offset, zones));
   return { drops, seed: state.seed };
 }
-export function replenish(s: ReturnType<typeof supplies>, dt: number) {
+export function replenish(
+  s: ReturnType<typeof supplies>,
+  dt: number,
+  zones = skyZones,
+) {
   s.drops.forEach((d, i) => {
+    if (d.expires !== undefined) {
+      d.expires -= dt;
+      return;
+    }
     if (d.wait > 0 && (d.wait -= dt) <= 0)
-      s.drops[i] = roll(s, i, Math.floor(random(s) * 3));
+      s.drops[i] = roll(s, i, Math.floor(random(s) * 3), zones);
   });
+  s.drops = s.drops.filter(
+    (d) => d.expires === undefined || (d.expires > 0 && !d.wait),
+  );
 }

@@ -1,6 +1,11 @@
 import { logo, useOpeningArt } from "./opening";
+import { invitePath, readInvite, validCode, type MatchInfo } from "./invite";
+import { activity, type Activity } from "./wildlife";
 import vista from "./art/vista.webp";
-import { gameAxes, syncFullscreen } from "./landscape";
+import port from "./art/harbor.webp";
+import { maps, type MapId } from "./maps";
+import "./maps.css";
+import { gameAxes, installed, syncFullscreen } from "./landscape";
 import { SettingsPanel } from "./SettingsPanel";
 import {
   defaults,
@@ -19,6 +24,8 @@ import {
 } from "react";
 import {
   Plus,
+  Timer,
+  Bot,
   DoorOpen,
   BookOpen,
   Settings,
@@ -48,9 +55,36 @@ import {
   RotateCw,
   Crown,
 } from "lucide-react";
-import { Room } from "./room";
+import { Room, watchRoom } from "./room";
 import { models, capacity, reloadTime } from "./loot";
 import { nearbyBlaster, rank } from "./game";
+const views = { skyfall: vista, harbor: port };
+function MatchBanner({ info }: { info: MatchInfo }) {
+  return (
+    <section
+      className="match-banner"
+      aria-label="Match settings"
+      style={{
+        backgroundImage: `linear-gradient(90deg,#031529e8,#0416336b 55%,#031530d9),url(${views[info.map]})`,
+      }}
+    >
+      <div>
+        <strong>{maps[info.map]}</strong>
+        <span>Free For All</span>
+      </div>
+      <div>
+        <span>
+          <Timer aria-hidden="true" />
+          {info.minutes} min
+        </span>
+        <span>
+          <Bot aria-hidden="true" />
+          Enemies · {info.mode}
+        </span>
+      </div>
+    </section>
+  );
+}
 const skins = ["Ace", "Ember", "Zuri", "Finn", "Nova", "Echo", "Blaze", "Volt"];
 function Avatar({ skin }: { skin: number }) {
   return (
@@ -103,9 +137,7 @@ function PilotPicker({
           <ChevronRight />
         </button>
       </div>
-      <h2 aria-live="polite">
-        {skins[skin]} <small>{skin < 4 ? "Human" : "Armored"}</small>
-      </h2>
+      <h2 aria-live="polite">{skins[skin]}</h2>
       <div className="pilot-options">
         {skins.map((title, i) => (
           <button
@@ -195,9 +227,9 @@ function Chat({ room, onSent }: { room: Room; onSent?: () => void }) {
 }
 export function App({ invite = "" }: { invite?: string }) {
   const [page, go] = useState(invite ? "Join room" : "");
-  const ready = useOpeningArt(
-    page === "Create room" || page === "Join room" || page === "Lobby",
-  );
+  const [chosen, chooseMap] = useState<MapId>("skyfall");
+  const [mode, setMode] = useState<Activity>("Normal");
+  const [preview, setPreview] = useState<MatchInfo>();
   const [name, setName] = useState("Ace"),
     [skin, select] = useState(0),
     [minutes, time] = useState(5),
@@ -206,12 +238,39 @@ export function App({ invite = "" }: { invite?: string }) {
     [options, openOptions] = useState(false),
     sound = prefs.sound,
     [full, expand] = useState(false),
+    [offline, setOffline] = useState(false),
     [note, notify] = useState(""),
     [waiting, wait] = useState(false);
   const room = useRef<Room | null>(null);
-  const inLobby = page === "Lobby" && !room.current?.state;
   useEffect(() => {
-    if (!inLobby) return;
+    setPreview(undefined);
+    if (page !== "Join room" || offline || !validCode(code)) return;
+    let active = true;
+    let stop: (() => void) | undefined;
+    const timer = window.setTimeout(() => {
+      stop = watchRoom(code, (info) => {
+        if (active) setPreview(info);
+      });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      stop?.();
+    };
+  }, [code, page, offline]);
+  useEffect(() => {
+    if (page !== "Lobby" || !note) return;
+    const timeout = window.setTimeout(() => notify(""), 2500);
+    return () => window.clearTimeout(timeout);
+  }, [page, note]);
+  const ready = useOpeningArt(
+    page,
+    page === "Lobby" ? room.current?.map : preview?.map,
+  );
+  const lobbyMap =
+    page === "Lobby" && !room.current?.state ? room.current?.map : undefined;
+  useEffect(() => {
+    if (!lobbyMap) return;
     const connection = (
       navigator as Navigator & { connection?: { saveData?: boolean } }
     ).connection;
@@ -219,7 +278,7 @@ export function App({ invite = "" }: { invite?: string }) {
     let active = true;
     void import("./arena")
       .then(({ warmArena }) => {
-        if (active) warmArena(prefs);
+        if (active) warmArena(prefs, lobbyMap);
       })
       .catch(() => {
         /* Optional warmup. The match loads its own assets. */
@@ -227,7 +286,7 @@ export function App({ invite = "" }: { invite?: string }) {
     return () => {
       active = false;
     };
-  }, [inLobby, prefs]);
+  }, [lobbyMap, prefs]);
   const [, render] = useReducer((n) => n + 1, 0);
   useEffect(() => {
     const saved = readPreferences();
@@ -240,8 +299,15 @@ export function App({ invite = "" }: { invite?: string }) {
       expand(!!document.fullscreenElement);
       syncFullscreen();
     };
+    const network = () => setOffline(!navigator.onLine);
+    network();
+    fs();
+    window.addEventListener("online", network);
+    window.addEventListener("offline", network);
     document.addEventListener("fullscreenchange", fs);
     return () => {
+      window.removeEventListener("online", network);
+      window.removeEventListener("offline", network);
       document.removeEventListener("fullscreenchange", fs);
       room.current?.close();
     };
@@ -257,6 +323,8 @@ export function App({ invite = "" }: { invite?: string }) {
   function back() {
     room.current?.close();
     room.current = null;
+    setPreview(undefined);
+    setCode("");
     go("");
     wait(false);
     notify("");
@@ -270,8 +338,9 @@ export function App({ invite = "" }: { invite?: string }) {
     return () => window.removeEventListener("keydown", key);
   }, []);
   function connect() {
+    if (offline) return;
     const join = page === "Join room";
-    if (join && !/^[A-Z2-9]{5}$/.test(code))
+    if (join && !validCode(code))
       return notify("Enter a five-character room code.");
     if (!name.trim()) return notify("Enter your pilot name.");
     if (prefs.remember) {
@@ -295,6 +364,8 @@ export function App({ invite = "" }: { invite?: string }) {
         go(join ? "Join room" : "Create room");
         notify(s);
       },
+      join ? "skyfall" : chosen,
+      mode,
     );
     room.current.configure(prefs);
   }
@@ -355,6 +426,7 @@ export function App({ invite = "" }: { invite?: string }) {
                 <Settings />
               </button>
               {typeof document !== "undefined" &&
+                (full || !installed()) &&
                 document.fullscreenEnabled && (
                   <button
                     aria-label="Fullscreen"
@@ -367,32 +439,36 @@ export function App({ invite = "" }: { invite?: string }) {
                   </button>
                 )}
             </nav>
-            <img
-              className="logo"
-              src={logo}
-              width={2172}
-              height={724}
-              alt="reMiniMilitia"
-            />
-            <section className="actions">
-              <button className="major gold" onClick={() => go("Create room")}>
-                <Plus />
-                Create room
-              </button>
-              <button className="major" onClick={() => go("Join room")}>
-                <DoorOpen />
-                Join room
-              </button>
+            <div className="home-menu">
+              <img
+                className="logo"
+                src={logo}
+                width={2172}
+                height={724}
+                alt="reMiniMilitia"
+              />
+              <section className="actions">
+                <button
+                  className="major gold"
+                  onClick={() => go("Create room")}
+                >
+                  <Plus />
+                  Create room
+                  <ChevronRight aria-hidden="true" />
+                </button>
+                <button className="major" onClick={() => go("Join room")}>
+                  <DoorOpen />
+                  Join room
+                  <ChevronRight aria-hidden="true" />
+                </button>
 
-              <button className="link" onClick={() => go("How to play")}>
-                <BookOpen />
-                How to Play
-              </button>
-            </section>
-            <footer>
-              <i />{" "}
-              {import.meta.env.PROD ? "Online playtest" : "Local playtest"}
-            </footer>
+                <button className="link" onClick={() => go("How to play")}>
+                  <BookOpen />
+                  How to Play
+                </button>
+              </section>
+            </div>
+            {offline && <footer role="status">Offline</footer>}
           </>
         ) : (
           <>
@@ -424,26 +500,24 @@ export function App({ invite = "" }: { invite?: string }) {
                       <Avatar skin={r.profile.skin} />
                     </div>
                   ) : (
-                    <section className="panel">
-                      <img className="strip" src={vista} alt="Skyfall" />
+                    <section className="panel lobby-info">
+                      <MatchBanner info={r} />
                       <button
                         className="w-full"
                         onClick={async () => {
                           try {
                             await navigator.clipboard.writeText(
-                              location.origin + "/join/" + r.code,
+                              location.origin + invitePath(r.code),
                             );
                             notify("Invite copied");
                           } catch {
-                            notify("Share code " + r.code);
+                            notify("Share code");
                           }
                         }}
                       >
-                        <Copy /> {r.code} · Invite
+                        <Copy /> {r.code} · {note || "Invite"}
                       </button>
-                      <h3>Skyfall · Free For All · {r.minutes} min</h3>
                       <Chat room={r} />
-                      {note && <p>{note}</p>}
                     </section>
                   )}
                   <section className="panel roster">
@@ -486,14 +560,14 @@ export function App({ invite = "" }: { invite?: string }) {
                               </b>
                             </div>
                           ))}
-                          {Array.from(
-                            { length: Math.max(0, 6 - r.pilots.length) },
-                            (_, i) => (
-                              <div key={"seat" + i} className="row vacant">
-                                <Users />
-                                Open slot
-                              </div>
-                            ),
+                          {r.pilots.length < 6 && (
+                            <div className="row vacant">
+                              <Users />
+                              {6 - r.pilots.length}{" "}
+                              {r.pilots.length === 5
+                                ? "open slot"
+                                : "open slots"}
+                            </div>
                           )}
                         </div>
                         {r.id === 0 ? (
@@ -509,13 +583,10 @@ export function App({ invite = "" }: { invite?: string }) {
                               Start match
                             </button>
                             {r.pilots.length < 2 && (
-                              <>
-                                <p>Share the invite with a friend to play.</p>
-                                <button onClick={() => r.tryControls()}>
-                                  <Gamepad2 />
-                                  Try controls · 60s
-                                </button>
-                              </>
+                              <button onClick={() => r.tryControls()}>
+                                <Gamepad2 />
+                                Try controls · 60s
+                              </button>
                             )}
                           </>
                         ) : (
@@ -534,33 +605,52 @@ export function App({ invite = "" }: { invite?: string }) {
                 </>
               ) : page === "How to play" ? (
                 <section className="panel help">
-                  <h2>
-                    <Gamepad2 /> Skyfall
-                  </h2>
+                  <h2>Free For All · 2–6 players</h2>
                   <p>
-                    Free For All · 2–6 players. Score the most eliminations
-                    before time runs out.
+                    Score the most pilot eliminations before time runs out.
+                    Dodge enemies when the red warning appears. Only pilot duels
+                    count.
                   </p>
-                  <p>
-                    {shortKey(prefs.keys.left)} / {shortKey(prefs.keys.right)}{" "}
-                    to move · {shortKey(prefs.keys.up)} or Space to fly ·{" "}
-                    {shortKey(prefs.keys.down)} to descend faster. Aim with the
-                    mouse and hold click to fire.
-                  </p>
-                  <p>
-                    Touch the {prefs.lefty ? "right" : "left"} stick to move and
-                    fly. Drag the {prefs.lefty ? "left" : "right"} stick to aim
-                    and fire.
-                  </p>
-                  <p>
-                    {shortKey(prefs.keys.swap)} swaps a nearby blaster.{" "}
-                    {shortKey(prefs.keys.toss)} throws a Starburst. Blue shields
-                    absorb damage. Pulse fires quickly. Echo bounces once. Comet
-                    hits harder. Collect gold ammo and press{" "}
-                    {shortKey(prefs.keys.reload)} or tap Reload. Find another
-                    blaster when empty. Ride the cyan updrafts or follow the
-                    arrows underground.
-                  </p>
+                  <div className="guide">
+                    <section>
+                      <h3>Movement</h3>
+                      <p className="keyboard-hint">
+                        Move with {shortKey(prefs.keys.left)} and{" "}
+                        {shortKey(prefs.keys.right)}. Fly with{" "}
+                        {shortKey(prefs.keys.up)} or Space. Press{" "}
+                        {shortKey(prefs.keys.down)} to descend. Aim with the
+                        mouse and hold click to fire.
+                      </p>
+                      <p className="touch-hint">
+                        Use the {prefs.lefty ? "right" : "left"} stick to move
+                        and fly. Drag the {prefs.lefty ? "left" : "right"} stick
+                        to aim and fire.
+                      </p>
+                    </section>
+                    <section>
+                      <h3>Supplies</h3>
+                      <p>
+                        Follow the arrow to a blaster. Collect gold ammo to
+                        reload and blue shields to absorb damage. Starbursts
+                        explode after two seconds and can hurt you too.
+                      </p>
+                      <p className="keyboard-hint">
+                        {shortKey(prefs.keys.swap)} Swap ·{" "}
+                        {shortKey(prefs.keys.reload)} Reload ·{" "}
+                        {shortKey(prefs.keys.toss)} Throw
+                      </p>
+                    </section>
+                    <section>
+                      <h3>Skyfall</h3>
+                      <p>
+                        Ride cyan updrafts or follow the arrows underground.
+                      </p>
+                    </section>
+                    <section>
+                      <h3>Neon Harbor</h3>
+                      <p>Step through a gate to reach the matching letter.</p>
+                    </section>
+                  </div>
                   <button className="gold" onClick={back}>
                     Got it
                   </button>
@@ -575,13 +665,37 @@ export function App({ invite = "" }: { invite?: string }) {
                       connect();
                     }}
                   >
-                    <div className="room-summary">
-                      <h2>Skyfall</h2>
-                      <h3>
-                        <Users />
-                        Free For All · 2–6
-                      </h3>
-                    </div>
+                    {page === "Create room" ? (
+                      <fieldset className="map-list" disabled={waiting}>
+                        <legend>
+                          Map <small>Free For All · 2–6</small>
+                        </legend>
+                        <div>
+                          {(Object.keys(maps) as MapId[]).map((id) => (
+                            <button
+                              key={id}
+                              type="button"
+                              aria-pressed={chosen === id}
+                              onClick={() => chooseMap(id)}
+                            >
+                              <img src={views[id]} alt="" />
+                              <span>{maps[id]}</span>
+                              {chosen === id && <Check aria-hidden="true" />}
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+                    ) : preview ? (
+                      <MatchBanner info={preview} />
+                    ) : (
+                      <div className="room-summary">
+                        <h2>Free For All</h2>
+                        <h3>
+                          <Users />
+                          2–6
+                        </h3>
+                      </div>
+                    )}
                     <label htmlFor="name">Pilot name</label>
                     <div className="flex items-center gap-3">
                       <Portrait skin={skin} />
@@ -595,18 +709,37 @@ export function App({ invite = "" }: { invite?: string }) {
                     </div>
                     {page === "Create room" ? (
                       <>
-                        <h3>Match length</h3>
-                        <div className="grid grid-cols-3 gap-2">
-                          {[3, 5, 10].map((n) => (
-                            <button
-                              type="button"
-                              key={n}
-                              className={n === minutes ? "selected" : ""}
-                              onClick={() => time(n)}
+                        <div className="round-options">
+                          <div>
+                            <h3>Match length</h3>
+                            <div className="grid grid-cols-3 gap-1">
+                              {[3, 5, 10].map((n) => (
+                                <button
+                                  type="button"
+                                  key={n}
+                                  className={n === minutes ? "selected" : ""}
+                                  onClick={() => time(n)}
+                                >
+                                  {n} min
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <h3>Enemies</h3>
+                            <select
+                              aria-label="Enemy activity"
+                              disabled={waiting}
+                              value={mode}
+                              onChange={(e) =>
+                                setMode(e.target.value as Activity)
+                              }
                             >
-                              {n} min
-                            </button>
-                          ))}
+                              {Object.keys(activity).map((option) => (
+                                <option key={option}>{option}</option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       </>
                     ) : (
@@ -616,7 +749,7 @@ export function App({ invite = "" }: { invite?: string }) {
                           <div className="cells" aria-hidden="true">
                             {Array.from({ length: 5 }, (_, i) => (
                               <span className={code[i] ? "typed" : ""} key={i}>
-                                {code[i] || "K7M4X"[i]}
+                                {code[i] || "–"}
                               </span>
                             ))}
                           </div>
@@ -627,33 +760,35 @@ export function App({ invite = "" }: { invite?: string }) {
                             className="tracking-widest"
                             maxLength={5}
                             value={code}
-                            placeholder="K7M4X"
-                            onChange={(e) =>
-                              setCode(e.target.value.toUpperCase())
-                            }
+                            onChange={(e) => {
+                              notify("");
+                              setCode(e.target.value.toUpperCase());
+                            }}
                             onPaste={(e) => {
-                              const match = e.clipboardData
-                                .getData("text")
-                                .trim()
-                                .match(/(?:^|\/join\/)([A-Z2-9]{5})\/?$/i);
+                              const match = readInvite(
+                                e.clipboardData.getData("text"),
+                              );
                               if (match) {
                                 e.preventDefault();
-                                setCode(match[1].toUpperCase());
+                                notify("");
+                                setCode(match);
                               }
                             }}
                           />
                         </div>
                       </>
                     )}
-                    <button className="major gold" disabled={waiting}>
+                    <button
+                      className="major gold"
+                      disabled={waiting || offline}
+                    >
                       {waiting ? "Connecting…" : page}
                     </button>
-                    <p role="status">
-                      {note ||
-                        (import.meta.env.PROD
-                          ? "Direct connection · WebRTC"
-                          : "Local server only · WebRTC")}
-                    </p>
+                    {(offline || note) && (
+                      <p role="status">
+                        {offline ? "Connect to the internet to play." : note}
+                      </p>
+                    )}
                   </form>
                 </>
               )}
@@ -808,6 +943,7 @@ function Arena({
   return (
     <main
       className={prefs.lefty ? "arena southpaw" : "arena"}
+      data-map={room.map}
       style={
         {
           "--stick-width": `min(calc(${prefs.stickSize * 0.375} * var(--game-vh)), calc(${prefs.stickSize * 0.35} * var(--game-vw)))`,
@@ -863,7 +999,7 @@ function Arena({
                 ":" +
                 String(t % 60).padStart(2, "0")}
           </strong>
-          <small>{room.preview ? "Practice" : "Free For All"}</small>
+          {room.preview && <small>Practice</small>}
         </div>
         <section className="flex gap-2">
           <button aria-label="Settings" onClick={settings}>
@@ -978,7 +1114,7 @@ function Arena({
         <button
           className="toss"
           aria-label="Throw Starburst"
-          title="Throw Starburst (G)"
+          title={`Throw Starburst (${shortKey(prefs.keys.toss)})`}
           disabled={!p.orbs}
           onClick={() => {
             room.input.toss = true;
@@ -1048,7 +1184,7 @@ function Arena({
           ) : panel === "scores" ? (
             <>
               <h2>Scoreboard</h2>
-              <h3>Skyfall · Free For All</h3>
+              <h3>{maps[room.map]} · Free For All</h3>
               <Standings room={room} />
             </>
           ) : (

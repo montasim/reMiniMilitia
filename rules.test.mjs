@@ -4,6 +4,7 @@ import {
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
 import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
 const t = await initializeTestEnvironment({
   projectId: "demo-reminimilitia",
   database: {
@@ -24,7 +25,30 @@ try {
   );
   await assertFails(h.parent.once("value"));
   await assertFails(g.set({ host: "host" }));
-  await assertSucceeds(h.set({ host: "host" }));
+  const settings = { map: "harbor", minutes: 10, mode: "High" };
+  for (const invalid of [
+    { map: "skyfall" },
+    { ...settings, minutes: 7 },
+    { ...settings, map: "unknown" },
+    { ...settings, mode: "unknown" },
+    { ...settings, extra: true },
+  ])
+    await assertFails(h.set({ host: "host", settings: invalid }));
+  await assertSucceeds(h.set({ host: "host", settings }));
+  await assertFails(
+    t
+      .unauthenticatedContext()
+      .database()
+      .ref("rooms/AB234/settings")
+      .once("value"),
+  );
+  assert.deepEqual(
+    (await assertSucceeds(g.child("settings").once("value"))).val(),
+    settings,
+  );
+  await assertFails(g.once("value"));
+  await assertFails(g.child("settings/mode").set("Low"));
+  await assertFails(h.child("settings/minutes").set(3));
   await assertFails(other.set({ host: "other" }));
   await assertSucceeds(g.child("host").once("value"));
   await assertFails(g.child(seat).set({ uid: "guest", offer: "forged" }));
@@ -43,6 +67,7 @@ try {
   await assertFails(other.child(seat).remove());
   await assertSucceeds(g.child(seat).remove());
   await assertSucceeds(h.remove());
+  assert.equal((await g.child("settings").once("value")).exists(), false);
   console.log("Rules passed");
 } finally {
   await t.cleanup();

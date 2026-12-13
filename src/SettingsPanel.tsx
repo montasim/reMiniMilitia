@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { installed } from "./landscape";
 import {
   ArrowLeft,
   Volume2,
@@ -328,7 +329,6 @@ export function SettingsPanel({ value, save, close, playing }: SettingsProps) {
           ))}
         </nav>
         <section className="settings-card">
-          <h2>{t(tabs[tab][0])}</h2>
           {sections[tab].length > 1 && (
             <div className="setting-pages">
               {sections[tab].map((title, i) => (
@@ -446,7 +446,9 @@ export function SettingsPanel({ value, save, close, playing }: SettingsProps) {
                 <div className="setting">
                   <span>{t("Fullscreen")}</span>
                   <button
-                    disabled={!document.fullscreenEnabled}
+                    disabled={
+                      !document.fullscreenEnabled || (!full && installed())
+                    }
                     aria-label="Fullscreen"
                     onClick={async () => {
                       try {
@@ -458,7 +460,7 @@ export function SettingsPanel({ value, save, close, playing }: SettingsProps) {
                     }}
                   >
                     <Maximize />
-                    {t(full ? "On" : "Off")}
+                    {t(full || installed() ? "On" : "Off")}
                   </button>
                 </div>
               </>

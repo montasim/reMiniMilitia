@@ -10,20 +10,25 @@ import { cavern, drawDrops, icon } from "./cavern";
 import { deck } from "./game";
 import { scenery } from "./scenery";
 import Phaser from "phaser";
-import { W, H, ledges, blank, shoulder, underside } from "./game";
+import { W, H, terrain, blank, shoulder, underside } from "./game";
+import { dock, portLights } from "./harbor";
+import type { MapId } from "./maps";
 import { drawPilot } from "./pilot";
+import { drawEnemy } from "./creatureArt";
 import { soundtrack } from "./audio";
 import type { Room } from "./room";
-function arenaArt(prefs: Preferences) {
+function arenaArt(prefs: Preferences, map: MapId) {
   return {
-    ledge: ledgeUrl,
+    ...(map === "skyfall" ? { ledge: ledgeUrl } : {}),
     body: baseUrl,
     items: suppliesUrl,
-    ...(prefs.background && !prefs.reduced ? { spring: springUrl } : {}),
+    ...(map === "skyfall" && prefs.background && !prefs.reduced
+      ? { spring: springUrl }
+      : {}),
   };
 }
-export function warmArena(prefs: Preferences) {
-  for (const url of Object.values(arenaArt(prefs))) {
+export function warmArena(prefs: Preferences, map: MapId) {
+  for (const url of Object.values(arenaArt(prefs, map))) {
     const image = new Image();
     image.fetchPriority = "low";
     image.src = url;
@@ -37,8 +42,30 @@ export function mount(
   progress: (value: number) => void,
 ) {
   const audio = soundtrack(prefs);
-  const ratio = prefs.resolution / 100;
+  // Keep camera and pointer coordinates in backing pixels. Limit the extra
+  // work on tablets without reducing the base resolution on desktop.
+  function renderScale() {
+    const limit =
+      prefs.quality === "Low"
+        ? 1
+        : prefs.quality === "Medium"
+          ? 1.5
+          : prefs.quality === "Ultra"
+            ? 3
+            : 2;
+    const budget = prefs.quality === "Ultra" ? 3600000 : 2500000;
+    const area = Math.max(1, parent.clientWidth * parent.clientHeight);
+    const density = Math.min(
+      window.devicePixelRatio || 1,
+      limit,
+      Math.sqrt(budget / area),
+    );
+    return (Math.max(1, density) * prefs.resolution) / 100;
+  }
+  let ratio = renderScale();
   const sceneryOn = prefs.background && !prefs.reduced;
+  const port = room.map === "harbor";
+  const { ledges } = terrain[room.map];
   let shakeUntil = 0,
     frames = 0,
     stamp = performance.now();
@@ -232,7 +259,7 @@ export function mount(
     }[] = [];
     preload() {
       this.load.on("progress", progress);
-      for (const [key, url] of Object.entries(arenaArt(prefs)))
+      for (const [key, url] of Object.entries(arenaArt(prefs, room.map)))
         this.load.image(key, url);
     }
     create() {
@@ -242,25 +269,34 @@ export function mount(
       this.sheet = this.textures
         .get("body")
         .getSourceImage() as HTMLImageElement;
-      if (sceneryOn) {
-        this.spring = this.textures
-          .get("spring")
-          .getSourceImage() as HTMLImageElement;
-        this.vista = this.textures.createCanvas("vista", 1024, 710)!;
-        this.sky = this.add.image(0, 0, "vista").setScale(2);
-      }
-      // The cave starts at the deck. Avoid allocating a transparent sky above it.
-      const stone = this.textures.createCanvas("cavern", W, H - deck)!;
-      stone.context.translate(0, -deck);
-      cavern(stone.context);
-      this.add.image(0, deck, "cavern").setOrigin(0);
-      for (const [x, y, w] of ledges) {
-        if (y === deck || w === W) continue;
-        this.add
-          .image(x + w / 2, y, "ledge")
-          .setOrigin(0.5, 0.21)
-          .setFlipX(x % 2 === 1)
-          .setDisplaySize(w + 5, w / 3);
+      if (port) {
+        ledges.forEach(([x, y, w, h], index) => {
+          const key = "pier-" + index;
+          const panel = this.textures.createCanvas(key, w, h)!;
+          dock(panel.context, w, h, index % 4);
+          this.add.image(x, y, key).setOrigin(0);
+        });
+      } else {
+        if (sceneryOn) {
+          this.spring = this.textures
+            .get("spring")
+            .getSourceImage() as HTMLImageElement;
+          this.vista = this.textures.createCanvas("vista", 1024, 710)!;
+          this.sky = this.add.image(0, 0, "vista").setScale(2);
+        }
+        // The cave starts at the deck. Avoid allocating a transparent sky above it.
+        const stone = this.textures.createCanvas("cavern", W, H - deck)!;
+        stone.context.translate(0, -deck);
+        cavern(stone.context);
+        this.add.image(0, deck, "cavern").setOrigin(0);
+        for (const [x, y, w] of ledges) {
+          if (y === deck || w === W) continue;
+          this.add
+            .image(x + w / 2, y, "ledge")
+            .setOrigin(0.5, 0.21)
+            .setFlipX(x % 2 === 1)
+            .setDisplaySize(w + 5, w / 3);
+        }
       }
       // Paint once at the output resolution, over the terrain, without a second scaled canvas.
       this.cameras.main.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, () =>
@@ -326,6 +362,9 @@ export function mount(
       const viewX = this.cx + amplitude * Math.sin(now * 0.12),
         viewY = this.cy + amplitude * Math.cos(now * 0.16);
       cam.centerOn(viewX, viewY);
+      if (port && sceneryOn)
+        parent.style.backgroundPosition =
+          (this.cx / W) * 100 + "% " + Math.max(0, (this.cy / H) * 100) + "%";
       // The opaque cave roof hides the entire sky below this line.
       this.sky?.setVisible(this.cy - cam.height / (2 * zoom) < deck + 102);
       if (this.sky?.visible && this.vista) {
@@ -366,9 +405,23 @@ export function mount(
           x + w > this.cx - cam.width / (2 * zoom) &&
           y < this.cy + cam.height / (2 * zoom) &&
           y + h > this.cy - cam.height / (2 * zoom);
+        if (port)
+          portLights(
+            c,
+            sceneTime,
+            visible,
+            this.cx,
+            this.cy,
+            cam.width / zoom,
+            cam.height / zoom,
+          );
         if (this.sky?.visible) scenery(c, now, visible);
         if (this.spring) atmosphere(c, now, this.spring, visible);
         drawDrops(c, s.drops, players, now, this.atlas, visible);
+        for (const enemy of room.displayEnemies(performance.now())) {
+          if (visible(enemy.x - 34, enemy.y - 42, 68, 70))
+            drawEnemy(c, enemy, now, prefs.reduced);
+        }
         audio?.thrust(me.jet && !me.wait, me.vy);
         const pan = (x: number) => (x - me.x) / 500;
         const level = (x: number, y: number) =>
@@ -388,11 +441,13 @@ export function mount(
             pan(e.x),
             level(e.x, e.y),
           );
+          if (e.kind === "tick" || e.kind === "bite" || e.kind === "zap")
+            continue;
           if (e.kind !== "fire")
             this.scatter(
               e.x,
               e.y,
-              e.kind === "collect" || e.kind === "reload"
+              e.kind === "collect" || e.kind === "reload" || e.kind === "poof"
                 ? "#68ffef"
                 : e.kind === "rock"
                   ? "#ffdc83"
@@ -478,18 +533,43 @@ export function mount(
           );
           c.imageSmoothingQuality = "low";
         }
-        ripples(
-          c,
-          sceneTime,
-          players,
-          visible,
-          this.cx - cam.width / (2 * zoom),
-          this.cx + cam.width / (2 * zoom),
-        );
+        if (!port)
+          ripples(
+            c,
+            sceneTime,
+            players,
+            visible,
+            this.cx - cam.width / (2 * zoom),
+            this.cx + cam.width / (2 * zoom),
+          );
         for (const o of s.orbs) {
           c.save();
           c.translate(o.x, o.y);
-          c.rotate(now * 0.008);
+          if (o.life <= 1) {
+            const pulse = prefs.reduced
+              ? 1
+              : 0.5 +
+                0.5 * Math.cos(o.life * Math.PI * (o.life <= 0.5 ? 12 : 4));
+            c.shadowColor = "#ff213a";
+            c.shadowBlur = 9 + 8 * pulse;
+            c.strokeStyle = "#ff4646";
+            c.lineWidth = 2 + 2 * pulse;
+            c.beginPath();
+            c.arc(0, 0, 16 + 2 * pulse, 0, Math.PI * 2);
+            c.stroke();
+            c.strokeStyle = "#fff4bc";
+            c.lineWidth = 2;
+            c.beginPath();
+            c.arc(
+              0,
+              0,
+              16 + 2 * pulse,
+              -Math.PI / 2,
+              Math.PI * (2 * o.life - 0.5),
+            );
+            c.stroke();
+          }
+          if (!prefs.reduced) c.rotate(now * 0.008);
           c.shadowColor = "#fc4bff";
           c.shadowBlur = 14;
           icon(c, this.atlas, 7, -13, -13, 26);
@@ -589,6 +669,10 @@ export function mount(
     audio: { noAudio: true },
   });
   const resize = new ResizeObserver(() => {
+    const next = renderScale();
+    px *= next / ratio;
+    py *= next / ratio;
+    ratio = next;
     if (game.isBooted)
       game.scale.resize(
         Math.round(parent.clientWidth * ratio),

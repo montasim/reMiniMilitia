@@ -8,7 +8,7 @@
 |---|---|
 | TanStack Start + React + TypeScript | Application shell, typed routes, invite links and room session lifecycle |
 | Tailwind CSS | Responsive menus, accessible controls, lobby, chat and HTML HUD overlays |
-| Phaser 3 | Skyfall rendering, camera, collisions, animation and effects |
+| Phaser 3 | Skyfall and Neon Harbor rendering, camera, animation and effects. The host runs collisions in the shared game simulation. |
 | Shared TypeScript simulation | Fixed-step movement and deterministic rules, independent of rendering |
 | Vite + Netlify Free | Build and serve a static HTTPS application on a new site |
 | Firebase Spark | Anonymous identity, membership, presence and WebRTC signaling |

@@ -7,6 +7,14 @@
           ".read": "auth != null",
           ".validate": "newData.isString()"
         },
+        "settings": {
+          ".read": "auth != null && $code.matches(/^[A-Z2-9]{5}$/)",
+          ".validate": "newData.hasChildren(['map','minutes','mode'])",
+          "map": { ".validate": "newData.val() === 'skyfall' || newData.val() === 'harbor'" },
+          "minutes": { ".validate": "newData.val() === 3 || newData.val() === 5 || newData.val() === 10" },
+          "mode": { ".validate": "newData.val() === 'Off' || newData.val() === 'Low' || newData.val() === 'Normal' || newData.val() === 'High'" },
+          "$other": { ".validate": false }
+        },
         "seats": {
           ".read": "auth != null && data.parent().child('host').val() === auth.uid",
           "$n": {

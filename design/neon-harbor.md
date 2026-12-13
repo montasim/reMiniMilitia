@@ -1,0 +1,7 @@
+# Neon Harbor
+
+Generated with the built-in imagegen tool. The original is [harbor.png](production/harbor.png) and the game uses [harbor.webp](../src/art/harbor.webp).
+
+## Prompt
+
+Use case: original premium cartoon game background. Single wide 16:9 edge-to-edge, 2D hand-painted, cel shaded side-scroller background plate called Neon Harbor. Only a distant background, directly facing a high-tech cargo seaport across the water on a rainy night. Brilliant large ivory full moon in upper left third, partially obscured by long stylized ribbon clouds. Layered indigo and ultramarine sky with subtle stars, turquoise moonlight. Striking graphic silhouettes of giant orange-red skeletal dock cranes reaching inward framing both outer edges. Far across the bay a dense futuristic city of varied tower silhouettes, vertical magenta and cyan luminous strips, tiny warm amber window lights, atmospheric depth haze and glowing reflections across calm deep cobalt water on bottom 22%. Elegant confident inked shapes and crisp graphic light, premium animated adventure cartoon, richly detailed cohesive art direction. Playable characters will be layered over the image later so keep center relatively quiet, blue-violet mid-values, skyline horizon about 72% down. No foreground at all, no game platforms, no floor, no text, no typography, no signs or lettering, no logo, no interface, no characters, no floating islands. No border.

@@ -1,7 +1,36 @@
 import { Voice } from "./voice";
+import { matchInfo, validCode, type MatchInfo } from "./invite";
+import { activity, type Activity } from "./wildlife";
+import { mapId, type MapId } from "./maps";
 import type { Preferences } from "./preferences";
 import { start, blank, tick, type Pilot, type State, type Input } from "./game";
 export type Profile = Pick<Pilot, "name" | "skin">;
+function localSignal() {
+  return new WebSocket(
+    (location.protocol === "https:" ? "wss://" : "ws://") +
+      location.host +
+      "/signal",
+  );
+}
+
+export function watchRoom(code: string, show: (settings?: MatchInfo) => void) {
+  if (!validCode(code)) return;
+  if (import.meta.env.PROD) {
+    const subscription = import("./online")
+      .then(({ watchSettings }) => watchSettings(code, show))
+      .catch(() => {
+        show();
+      });
+    return () => {
+      void subscription.then((stop) => stop?.());
+    };
+  }
+  const socket = localSignal();
+  socket.onopen = () => socket.send(JSON.stringify({ preview: true, code }));
+  socket.onmessage = (e) => show(matchInfo(JSON.parse(e.data).settings));
+  socket.onclose = () => show();
+  return () => socket.close();
+}
 export class Room {
   id = -1;
   voice = new Voice();
@@ -39,6 +68,8 @@ export class Room {
     this.previous.clear();
     for (const p of this.state?.players ?? [])
       if (!p.wait) this.previous.set(p.id, { x: p.x, y: p.y });
+    for (const e of this.state?.wildlife?.enemies ?? [])
+      this.previous.set(-e.id, { x: e.x, y: e.y });
     if (this.id)
       this.sampleInterval = Math.max(
         16,
@@ -47,12 +78,20 @@ export class Room {
     this.sampleTime = nextTime;
   }
   displayPlayers(now: number) {
+    return this.interpolate(this.state!.players, now, false);
+  }
+  displayEnemies(now: number) {
+    return this.interpolate(this.state!.wildlife?.enemies ?? [], now, true);
+  }
+  private interpolate<
+    T extends { id: number; x: number; y: number; wait?: number },
+  >(actors: T[], now: number, enemies: boolean) {
     const t = Math.max(
       0,
       Math.min(1, (now - this.sampleTime) / this.sampleInterval),
     );
-    return this.state!.players.map((p) => {
-      const old = this.previous.get(p.id);
+    return actors.map((p) => {
+      const old = this.previous.get(enemies ? -p.id : p.id);
       if (!old || p.wait || Math.abs(old.x - p.x) + Math.abs(old.y - p.y) > 120)
         return p;
       return {
@@ -68,7 +107,10 @@ export class Room {
     code: string,
     private render: () => void,
     private fail: (s: string) => void,
+    public map: MapId = "skyfall",
+    public mode: Activity = "Normal",
   ) {
+    const settings = { map, minutes, mode };
     if (import.meta.env.PROD) {
       void import("./online")
         .then(({ Online }) => {
@@ -77,22 +119,21 @@ export class Room {
             (m) => this.accept(m),
             (msg) => this.error(msg),
           );
-          return this.online.open(code);
+          return this.online.open(code, settings);
         })
-        .catch(() => this.error("Could not connect to Firebase"));
+        .catch(() =>
+          this.error("Can’t connect. Check your internet and try again."),
+        );
     } else {
-      this.socket = new WebSocket(
-        (location.protocol === "https:" ? "wss://" : "ws://") +
-          location.host +
-          "/signal",
-      );
-      this.socket.onopen = () => this.signal({ create: !code, code });
+      this.socket = localSignal();
+      this.socket.onopen = () =>
+        this.signal(code ? { code } : { create: true, settings });
       this.socket.onmessage = (e) =>
         this.accept(JSON.parse(e.data)).catch(() =>
           this.error("Connection failed"),
         );
       this.socket.onclose = (e) =>
-        this.error(e.reason || "Local room server unavailable");
+        this.error(e.reason || "Connection lost. Please try again.");
     }
     this.timer = window.setInterval(() => this.loop(), 16);
     this.timeout = window.setTimeout(
@@ -208,6 +249,8 @@ export class Room {
             clearTimeout(this.timeout);
             this.pilots = m.pilots;
             this.minutes = m.minutes;
+            this.map = mapId(m.map);
+            this.mode = Object.hasOwn(activity, m.mode) ? m.mode : "Off";
             this.messages = m.messages;
             if (m.reset) this.state = undefined;
           }
@@ -299,6 +342,8 @@ export class Room {
     this.send({
       pilots: this.pilots,
       minutes: this.minutes,
+      map: this.map,
+      mode: this.mode,
       messages: this.messages,
       reset,
     });
@@ -333,7 +378,7 @@ export class Room {
     this.previous.clear();
     this.acc = 0;
     this.preview = true;
-    this.state = start(this.pilots, 1);
+    this.state = start(this.pilots, 1, undefined, this.map, this.mode);
     this.last = performance.now();
     this.render();
   }
@@ -341,7 +386,13 @@ export class Room {
     if (this.id || this.pilots.length < 2 || !this.pilots.every((p) => p.ready))
       return;
     this.previous.clear();
-    this.state = start(this.pilots, this.minutes);
+    this.state = start(
+      this.pilots,
+      this.minutes,
+      undefined,
+      this.map,
+      this.mode,
+    );
     this.last = performance.now();
     this.acc = 0;
     this.render();

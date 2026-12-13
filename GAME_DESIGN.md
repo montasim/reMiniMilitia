@@ -4,7 +4,7 @@ This is the first-release plan. Start with [the roadmap](ROADMAP.md) for deliver
 
 ## One round
 
-Two to six friends enter a private room, choose a nickname and pilot, and play Free For All on Skyfall. The host selects 3, 5 or 10 minutes. Default to five. Show all six seats even if only two play. Start when all connected guests are ready. Lock entry at countdown except for returning participants.
+Two to six friends enter a private room, choose a nickname and pilot, and play Free For All. The host chooses Skyfall or Neon Harbor and selects 3, 5 or 10 minutes. The default is Skyfall for five minutes. Show all six seats even if only two play. Start when all connected guests are ready. Lock entry at countdown except for returning participants.
 
 Every pilot starts with 100 HP, full fuel and the same equipment. Each opponent elimination earns one point. Count a death for a fall, with no point awarded for an unassisted fall. No score cap. Rank by most eliminations, then fewest deaths. If still tied for first, only tied pilots play sudden death. First uncontested elimination wins. Replay simultaneous ties. Other pilots spectate.
 
@@ -25,8 +25,18 @@ The current playtest starts each pilot unarmed, with an arcade blaster nearby. O
 
 Skyfall spans 5360 × 1420 world units plus open sky above the former ceiling. Eight high islands offer new landing spots. Six shafts connect the upper islands to the underground river. Four ponds and the river respond visually to movement. Four cyan updrafts give a free lift unless the player holds descend. The background uses parallax, drifting clouds and rotating turbines.
 
+[Neon Harbor](design/neon-harbor.md) uses mirrored cargo stacks, suspended girders and a central tower with routes above and below it. Two pairs of lettered gates move grounded pilots between opposite banks. Stay clear of a gate to pass over it. The host simulates movement and gate transfers, and sends the map ID with lobby and match updates. Map choice persists through practice and rematches.
+
 Offer four human and four armored pilots. Eight outfit, scarf and helmet colors where applicable, plus six trail colors. All cosmetic, all available immediately. Use the same collision bounds and movement for everyone. Save nickname and appearance locally.
 
 ## Scope
 
-Include desktop, landscape phone and tablet play, adjustable touch controls, fullscreen where supported, installable PWA, music, effects, optional vibration, [room voice and text](MULTIPLAYER.md). No teams, extra maps, bots, purchases, ads, public rankings or account signup in this release.
+Include desktop, landscape phone and tablet play, adjustable touch controls, fullscreen where supported, installable PWA, music, effects, optional vibration, [room voice and text](MULTIPLAYER.md). No teams, bots, purchases, ads, public rankings or account signup in this release.
+
+## Live environments
+
+Starbursts use two seconds of host simulation time from release, including travel and bounces. A ring appears for the last second and three ticks sound in the final half second. Reduced motion keeps the ring steady.
+
+The host applies one activity setting to practice and multiplayer on both maps. Off disables enemies. Low begins with one and adds up to four at 30–60 second intervals. Normal starts with three and adds up to five at 15–30 second intervals. High starts with three and adds up to six at 8–16 second intervals. The first group appears three seconds into play. Positions are randomized away from pilots. Additional robots are more common in Neon Harbor. Rats favor lower platforms and cockroaches favor tunnels.
+
+The host sends enemy state alongside pilots over WebRTC. A red warning lasts 0.32 seconds before each close attack. Cover, spawn protection and dodging can prevent damage. Only pilot encounters affect the kill and death tie-breaker. Each defeated enemy has a 25% chance of leaving health or fuel for 12 seconds. These bonuses are separate from map supply zones.

@@ -7,7 +7,7 @@
     "start": "vite",
     "dev": "vite",
     "test": "node --test test.js",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-worker.mjs",
     "check": "tsc --noEmit",
     "smoke": "node smoke.mjs",
     "controls": "node controls.mjs"

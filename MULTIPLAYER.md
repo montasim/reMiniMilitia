@@ -10,9 +10,11 @@
 
 ## Database boundaries to test
 
+The current host writes `rooms/{code}/settings` with the map, minutes and enemy mode at room creation. A signed-in guest with the exact code can subscribe to just these settings while the join form is open. The preview is read-only and consumes no player seat. Leaving the form or changing the code stops the subscription. The settings disappear when the room is deleted. Old invite parameters are ignored.
+
 | Path under rooms/{code} | Access plan |
 |---|---|
-| meta | Minimal join metadata by exact code. Host changes phase, duration and round ID |
+| settings | Map, duration and enemy activity. Written once at creation and readable by exact room code |
 | members/{uid} | Room members read roster. Validate own claim, name, appearance and ready flag. Enforce six slots atomically |
 | presence/{uid} | Owner writes connection state. Members read |
 | signals/{recipient}/{sender} | Only the named active sender writes and recipient reads. Bound size and lifetime |

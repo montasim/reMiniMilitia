@@ -106,6 +106,10 @@ export function soundtrack(p: Preferences) {
         | "step"
         | "spawn"
         | "collect"
+        | "tick"
+        | "bite"
+        | "zap"
+        | "poof"
         | "reload",
       pan = 0,
       level = 1,
@@ -125,6 +129,21 @@ export function soundtrack(p: Preferences) {
       ) => pulse(a, out, type, f, t, d, v * level, delay);
       const r = 0.92 + Math.random() * 0.16;
       switch (kind) {
+        case "tick":
+          fx("sine", 1570, 1190, 0.07, 0.12);
+          break;
+        case "zap":
+          fx("triangle", 1500, 110, 0.17, 0.105);
+          fx("sine", 740, 160, 0.11, 0.09, 0.045);
+          break;
+        case "bite":
+          fx("triangle", 550 * r, 1350, 0.07, 0.09);
+          fx("noise", 2300, 500, 0.09, 0.11, 0.05);
+          break;
+        case "poof":
+          fx("sine", 460, 88, 0.22, 0.18);
+          fx("noise", 1300, 150, 0.2, 0.12);
+          break;
         case "fire":
           fx("triangle", 920 * r, 115, 0.15, 0.21);
           fx("sine", 165, 44, 0.24, 0.23);

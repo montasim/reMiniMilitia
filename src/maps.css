@@ -1,0 +1,277 @@
+.map-list {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.map-list legend {
+  width: 100%;
+  padding-bottom: 0.3em;
+  text-transform: uppercase;
+  font:
+    italic 900 clamp(18px, calc(3.6 * var(--game-vh)), 38px)/1
+      "Barlow Condensed",
+    sans-serif;
+}
+.map-list small {
+  float: right;
+  color: #87efff;
+  font-size: 0.8em;
+  line-height: 1.25;
+}
+.map-list > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3%;
+}
+.room-form .map-list button {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: start;
+  min-height: 48px;
+  height: clamp(54px, calc(12 * var(--game-vh)), 152px);
+  overflow: hidden;
+  --edge: #527ca4;
+  padding: 0.32em 0.5em;
+  --cut: 0.33em;
+  font-size: clamp(16px, calc(3.25 * var(--game-vh)), 36px);
+}
+.map-list button img {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  clip-path: inherit;
+  object-fit: cover;
+  object-position: 50% 52%;
+  z-index: -1;
+  filter: saturate(0.84);
+}
+.map-list button:after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  clip-path: inherit;
+  background: linear-gradient(transparent 25%, #001127dd 85%);
+  z-index: -1;
+}
+.map-list button span {
+  text-shadow: 0 2px 1px #031029;
+}
+.room-form .map-list button[aria-pressed="true"] {
+  --edge: #ffdb35;
+  color: #ffea76;
+}
+.map-list button[aria-pressed="true"] img {
+  filter: saturate(1.25);
+}
+.map-list button svg {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  background: #ffdb35;
+  color: #021a37;
+  padding: 2px;
+  border-radius: 0 0 0 40%;
+  stroke-width: 4;
+  width: 1.05em;
+  height: 1.05em;
+}
+.arena[data-map="harbor"],
+.arena[data-map="harbor"] .launch,
+.arena[data-map="harbor"] > div:first-child {
+  background-image:
+    linear-gradient(#08124612, #0c0b33a1), url(./art/harbor.webp);
+}
+.arena[data-map="harbor"] > div:first-child {
+  background-size:
+    cover,
+    auto 115%;
+}
+@media (min-aspect-ratio: 2/1), (pointer: coarse) and (max-aspect-ratio: 1/2) {
+  .arena[data-map="harbor"] > div:first-child {
+    background-size:
+      cover,
+      112% auto;
+  }
+}
+@media (max-height: 520px), (pointer: coarse) and (max-width: 520px) {
+  .room-form.panel:has(.map-list) {
+    gap: calc(0.85 * var(--game-vh));
+    padding: calc(2 * var(--game-vh));
+  }
+  .room-form.panel .map-list button {
+    height: calc(13 * var(--game-vh));
+    min-height: 42px;
+    padding: 0.2em 0.4em;
+    font-size: clamp(14px, calc(4 * var(--game-vh)), 19px);
+  }
+  .map-list legend {
+    font-size: 16px;
+  }
+  .room-form.panel:has(.map-list) p {
+    font-size: 12px;
+  }
+}
+@media (max-height: 370px), (pointer: coarse) and (max-width: 370px) {
+  .map-list legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .room-form.panel:has(.map-list) p:not(.error) {
+    font-size: 11px;
+  }
+}
+.round-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(90px, 35%);
+  gap: 3%;
+}
+.round-options > * {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: calc(0.85 * var(--game-vh));
+  min-width: 0;
+}
+.room-form .round-options button {
+  padding-inline: 0;
+  font-size: clamp(14px, calc(3.4 * var(--game-vh)), 26px);
+}
+.room-form .round-options select {
+  font-family: "Barlow Condensed", sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  text-transform: uppercase;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-size: clamp(16px, calc(3.5 * var(--game-vh)), 26px);
+  --inset: 0.46em;
+  padding-right: 1.5em;
+}
+.match-banner {
+  container-type: inline-size;
+  display: grid;
+  align-content: space-between;
+  gap: calc(1 * var(--game-vh));
+  padding: calc(1.2 * var(--game-vh)) 4%;
+  background-size: cover;
+  background-position: center 55%;
+  border: 1px solid #36aec8;
+  border-radius: 0.55em;
+  text-shadow: 0 2px 3px #001327;
+  text-transform: uppercase;
+}
+.match-banner > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font:
+    italic 900 clamp(13px, 5.2cqi, 32px)/1.08 "Barlow Condensed",
+    sans-serif;
+  white-space: nowrap;
+}
+.match-banner strong {
+  font: inherit;
+  font-size: 1.35em;
+  color: #fff;
+}
+.match-banner span {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.match-banner svg {
+  width: 1em;
+  height: 1em;
+  color: #68f7ff;
+  stroke-width: 2.6;
+}
+.match-banner > div:last-child {
+  color: #fff4cf;
+}
+.lobby-info .match-banner {
+  min-height: calc(13 * var(--game-vh));
+}
+.inner .lobby-stage .panel {
+  padding: min(calc(1.6 * var(--game-vw)), calc(2.3 * var(--game-vh)));
+  gap: calc(1 * var(--game-vh));
+}
+.lobby-info .chat > div {
+  height: calc(21 * var(--game-vh));
+}
+@media (max-height: 520px),
+  (pointer: coarse) and (orientation: portrait) and (max-width: 520px) {
+  .inner .lobby-stage .panel {
+    padding: calc(1.5 * var(--game-vh));
+    gap: calc(0.8 * var(--game-vh));
+    min-width: 0;
+  }
+  .match-banner {
+    gap: 3px;
+    padding: 4px 3%;
+  }
+  .match-banner > div {
+    font-size: clamp(13px, 4.6cqi, 18px);
+  }
+  .match-banner strong {
+    font-size: 1.16em;
+  }
+  .lobby-info .chat > div {
+    height: calc(14 * var(--game-vh));
+  }
+  .lobby-stage .roster .seats .row {
+    align-self: start;
+  }
+  .inner .lobby-stage {
+    align-items: stretch;
+    min-height: 0;
+    padding-block: calc(1.2 * var(--game-vh));
+  }
+}
+
+@media (orientation: landscape), (pointer: coarse) {
+  main.inner:has(.lobby-info) {
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  main.inner .lobby-stage:has(.lobby-info) {
+    display: grid;
+    grid-template-columns: repeat(
+      2,
+      minmax(0, min(calc(44 * var(--game-vw)), calc(86 * var(--game-vh))))
+    );
+    align-items: stretch;
+    align-content: center;
+    min-height: auto;
+    padding-block: calc(1.4 * var(--game-vh));
+  }
+  .lobby-stage:has(.lobby-info) .panel {
+    width: 100%;
+    min-width: 0;
+  }
+  .lobby-stage .lobby-info .chat {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .lobby-stage .lobby-info .chat > div {
+    flex: 1 0 auto;
+    height: calc(16 * var(--game-vh));
+    contain: size;
+  }
+  .lobby-stage .roster .seats {
+    flex: 1;
+    align-content: start;
+  }
+}
+@media (max-height: 370px),
+  (pointer: coarse) and (orientation: portrait) and (max-width: 370px) {
+  .lobby-stage .lobby-info .chat > div {
+    height: calc(11 * var(--game-vh));
+  }
+}

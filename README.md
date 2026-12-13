@@ -2,16 +2,32 @@
 
 Use Node 24 or newer. Run `npm ci`, then `npm run dev`. Open the local URL printed by Vite.
 
-1. Select Customize to pick a pilot. Create a room.
-2. Choose Try controls to explore Skyfall for 60 seconds while waiting. A guest arriving returns you to the lobby.
-3. Copy Invite and open it in another visible browser window on this computer. Pick a different name, join, then click Ready. Start the round from the host. Use up to six windows.
+## Home Screen app
+
+Open the HTTPS production build in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. An older shortcut may need to be removed and added again to refresh its icon. The scene extends under system areas while controls respect display cutouts. Check both orientations on an installed iPhone after deployment.
+
+The production worker caches the menu, fonts and viewed menu artwork. Open Home once online before testing an offline launch. Rooms still require connectivity. Close all game windows to allow a waiting worker update to activate. Rebuild [icons](design/app-icon.md) with `node scripts/icons.mjs`.
+
+High and Custom use up to twice the CSS pixel density, Ultra up to three times, Medium up to 1.5 and Low up to one. The resolution slider scales that result. Extra pixels are capped for large displays. Dense screens load higher-quality pilot and hangar images.
+
+## Local multiplayer
+
+1. Open Create room, pick a pilot and choose Skyfall or Neon Harbor. Set Enemies to Off, Low, Normal or High. Guests see both choices when they connect.
+2. Choose Try controls to explore the selected map for 60 seconds while waiting. A guest arriving returns you to the lobby.
+3. Open the invite link in another browser window, paste it into Room code or enter the five-character code. The game looks up the map, duration and enemy activity without taking a seat. Only Join room claims a seat. The lobby uses the host’s live settings. Pick a different name, join, then click Ready. Start the round from the host. Use up to six windows.
 4. Tap or hold A/D or the arrow keys to move. W or Space lifts. S speeds up descent in open air. Fly around the sides of solid islands. Aim with the pointer and hold primary click to fire. Use Enter for text and Tab for scores. Touch devices use two sticks.
 
 5. Follow the arrow to a blaster and move over it to collect it. Cyan Pulse fires quickly, purple Echo bounces once, and orange Comet hits harder. Each gives six shots plus six reserve rounds. Collect gold ammo for another six, up to 24 in reserve. Press R or tap Reload to top up. Empty magazines automatically reload in 1.25 seconds if you have reserves. When both counters reach zero, collect a fresh blaster. Spare ammo alone cannot equip you.
-6. Look for the six yellow tunnel markers. The underground river connects the shafts. Cyan updrafts lift you for free. Hold S to descend through one. Red crosses restore health and green bolts restore fuel. Seventeen supply locations are active at most. Pickups return after 15 seconds.
+6. On Skyfall, follow the yellow tunnel markers or ride a cyan updraft. On Neon Harbor, walk into a glowing A or B gate to cross the port. Step clear of the exit before using it again. Both maps have 17 supply zones. Pickups return after 15 seconds.
 7. Press E or tap Swap near a blaster to replace the current one. Press G or tap the purple orb to throw a Starburst. A blue shield absorbs 50 points. Pilots can fly above the original sky boundary while fuel lasts. Solid platforms still block thrust.
 
+Starbursts explode two seconds after release, even if they bounce. Watch for a red countdown ring in the last second and three ticks in the last half second. Your own Starburst can deal 55 damage to you. Shields and cover work as usual. A self-elimination counts as a death and awards no KO.
+
+Robots hover, rats patrol ledges and cockroaches can fly after you. When a red exclamation mark appears, move out of reach. A defeated enemy can leave a temporary health or fuel pickup. Encounters with enemies do not add kills or deaths to the standings.
+
 ## Current limits
+
+When releasing code-only previews, deploy the tested Firebase database rules before publishing the client. Older clients can still create rooms without settings. Those rooms show their settings after joining.
 
 Local development uses Vite WebSocket signaling at /signal. Production uses Firebase anonymous sign-in and Realtime Database for room setup. Game state and chat travel directly over WebRTC. Share the invite only with trusted players. Keep the host visible to avoid browser throttling. Leaving as host ends the room. Some networks block direct connections. There is no paid relay or host migration.
 
@@ -35,9 +51,11 @@ The production build uses the WebP and AVIF files in `src/art`. Run `node script
 
 ## Checks
 
-- After `npm run build`, run `node opening.mjs` to check the home and invite downloads, repeat visits, delayed images and missing artwork against the local production build.
+- `node maps.mjs` checks the host's map picker at three screen sizes, practice and a six-player Neon Harbor round. Set URL to the local server if it differs from http://localhost:3017.
 
-- `node landscape.mjs` checks the rotated touch layout, dropdown spacing and joystick direction on the local server. Set URL if it differs from http://localhost:3017.
+- After `npm run build`, run `node opening.mjs` to check the home and invite downloads, repeat visits, delayed images, missing artwork, icon dimensions and offline relaunch against the local production build.
+
+- `node landscape.mjs` checks simulated safe areas, high-density rendering, the rotated touch layout, dropdown spacing and joystick direction on the local server. Set ENGINE to webkit for the WebKit run. Set URL if it differs from http://localhost:3017.
 
 - `npm run check` checks TypeScript after route generation by dev or build.
 - `npm test` runs the simulation tests.

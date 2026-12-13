@@ -9,7 +9,7 @@
   color: var(--cream);
   background:
     linear-gradient(115deg, #00112bd6, #082d49af),
-    url(./art/hangar.webp) center/cover;
+    var(--hangar-art) center/cover;
   padding: calc(3 * var(--game-vh)) calc(4 * var(--game-vw));
   overflow: hidden;
   --size: clamp(
@@ -85,17 +85,6 @@
     inset 0 0 24px #16b9e51c;
   gap: calc(1.5 * var(--game-vh));
 }
-.settings-card h2 {
-  color: #031e36;
-  background: linear-gradient(#42faff, #04bfee);
-  width: fit-content;
-  min-width: 47%;
-  padding: 0.18em 1.5em 0.21em 0.65em;
-  font-size: calc(var(--size) * 1.22);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%);
-  text-shadow: none;
-  margin: 0 0 0 calc(-2 * var(--game-vw));
-}
 .setting-pages,
 .setting-actions {
   display: flex;
@@ -137,7 +126,7 @@
 .setting span {
   flex: 1;
 }
-.setting select {
+.setting select, .round-options select {
   color: var(--cream);
 
   appearance: none;
@@ -253,11 +242,11 @@
   opacity: var(--stick-opacity);
 }
 .southpaw .stick.right {
-  left: 6%;
+  left: max(6%, var(--safe-left));
   right: auto;
 }
 .southpaw .stick.left {
-  right: 6%;
+  right: max(6%, var(--safe-right));
   left: auto;
 }
 .metrics {
@@ -278,8 +267,8 @@ button.voice-key {
   user-select: none;
 }
 .inner + button.voice-key {
-  top: 3%;
-  right: 4%;
+  top: max(3%, var(--safe-top));
+  right: max(4%, var(--safe-right));
 }
 button.voice-key[aria-pressed="true"] {
   --surface: #047352;
@@ -288,11 +277,11 @@ button.voice-key[aria-pressed="true"] {
 @media (any-pointer: coarse) {
   .arena .touch-reload,
   .arena.arena .toss {
-    right: calc(7% + var(--stick-width));
+    right: calc(max(6%, var(--safe-right)) + 1% + var(--stick-width));
   }
   .arena.southpaw .touch-reload,
   .arena.southpaw .toss {
-    left: calc(7% + var(--stick-width));
+    left: calc(max(6%, var(--safe-left)) + 1% + var(--stick-width));
     right: auto;
   }
 }
@@ -317,9 +306,6 @@ button.voice-key[aria-pressed="true"] {
   .settings-card {
     flex: 1;
     padding: calc(2 * var(--game-vh)) calc(3 * var(--game-vw));
-  }
-  .settings-card h2 {
-    margin-left: calc(-3 * var(--game-vw));
   }
   .options {
     --size: clamp(17px, calc(4.9 * var(--game-vw)), 32px);
@@ -398,7 +384,7 @@ button.voice-key[aria-pressed="true"] {
 }
 @media (any-pointer: coarse) {
   .arena + button.voice-key {
-    left: 2%;
+    left: max(2%, var(--safe-left));
     right: auto;
     top: calc(
       max(2%, var(--safe-top)) + max(44px, calc(11 * var(--game-vh))) + 6px
@@ -409,7 +395,7 @@ button.voice-key[aria-pressed="true"] {
     top: calc(
       max(2%, var(--safe-top)) + max(44px, calc(11 * var(--game-vh))) + 50px
     );
-    left: 2%;
+    left: max(2%, var(--safe-left));
     right: auto;
   }
 }
