@@ -1,7 +1,19 @@
 @import "tailwindcss" source(none);
+@import "./loading.css";
 @source "./";
-@import "@fontsource/barlow-condensed/latin-900-italic.css";
-@import "@fontsource/barlow/latin-700.css";
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+  src: url("@fontsource/barlow-condensed/files/barlow-condensed-latin-900-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-weight: 700;
+  font-display: swap;
+  src: url("@fontsource/barlow/files/barlow-latin-700-normal.woff2") format("woff2");
+}
 :root {
   --game-vw: 1vw;
   --game-vh: 1dvh;
@@ -22,6 +34,9 @@
 * {
   box-sizing: border-box;
 }
+.logo, .launch img {
+  height: auto;
+}
 main {
   height: calc(100 * var(--game-vh));
   position: relative;
@@ -30,11 +45,11 @@ main {
   user-select: none;
 }
 .home {
-  background: #07273a url(/sunset.png) center/cover;
+  background: #07273a url(./art/sunset.webp) center/cover;
 }
-.inner {background:#10283d url(/hangar.png) center/cover;}
+.inner {background:#10283d url(./art/hangar.webp) center/cover;}
 .arena {
-  background: url(/vista.png) center/cover;
+  background: url(./art/vista.webp) center/cover;
 }
 .inner:before {
   content: "";
@@ -284,7 +299,7 @@ input {
   user-select: text;
 }
 .avatar {
-  background: url(/sprites.png) 0 0/400% 200%;
+  background: url(./art/sprites.webp) 0 0/400% 200%;
   width: 3em;
   aspect-ratio: 1;
   display: block;
@@ -395,7 +410,7 @@ input {
   .home {
     background:
       linear-gradient(0deg, #001128 5%, transparent 62%),
-      url(/sunset.png) 72% 0 / auto 64% no-repeat,
+      url(./art/sunset.webp) 72% 0 / auto 64% no-repeat,
       #03142b;
   }
   .logo {
@@ -519,7 +534,7 @@ input {
   }
 }
 .arena > div:first-child {
-  background: url(/vista.png) center/auto 115%;
+  background: url(./art/vista.webp) center/auto 115%;
   cursor: none;
 }
 @media (min-aspect-ratio: 2/1),

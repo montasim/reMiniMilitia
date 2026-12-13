@@ -149,6 +149,26 @@ try {
   await h.keyboard.press("Escape");
   await h.locator("dialog").waitFor({ state: "detached" });
   console.log("Host mic toggle and automatic mute passed");
+  const low = await page();
+  const requests = [];
+  low.on("response", (response) => {
+    // Vite also serves tiny JavaScript URL modules at *.webp?import.
+    if (response.headers()["content-type"]?.startsWith("image/webp"))
+      requests.push(new URL(response.url()).pathname);
+  });
+  await click(low, "Settings");
+  await click(low, "Graphics");
+  await low.getByLabel("Quality", { exact: true }).selectOption("Low");
+  await click(low, "Save");
+  await click(low.getByRole("dialog"), "Back");
+  await click(low, "Create room");
+  await low.locator("form button.gold").click();
+  await click(low, "Try controls · 60s");
+  await low.locator(".arena > div:first-child canvas").waitFor();
+  await low.locator(".launch").waitFor({ state: "hidden" });
+  assert.ok(requests.some((path) => path.endsWith("/base.webp")));
+  assert.ok(!requests.some((path) => path.endsWith("/spring.webp")));
+  console.log("Low graphics skips animated water artwork");
   assert.deepEqual(errors, []);
   console.log(
     "Simulated guest voice through muted host and push-to-talk release passed",

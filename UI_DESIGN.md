@@ -40,7 +40,11 @@ Test keyboard-only menu navigation, reduced motion, 44 CSS pixel touch targets, 
 
 ## Implemented interface pass
 
-The home screen uses the independent pilots in public/flight.png above public/sunset.png. Flight.tsx renders the jet trails and respects reduced motion. The original hero image and concept library are preserved. Room creation, joining, lobby and customization share public/hangar.png. Join accepts a five-character code or a pasted invite link.
+The home screen uses the independent pilots in src/art/flight.webp above src/art/sunset.webp. Flight.tsx renders the jet trails and respects reduced motion. Room creation, joining, lobby and customization share src/art/hangar.webp. Join accepts a five-character code or a pasted invite link.
+
+Keep original PNGs in design/production and WebP exports in src/art. Vite fingerprints these files so repeat visits can reuse cached artwork until it changes. The home page preloads the sunset, pilots and logo. Invite links preload the hangar, character picker and vista instead. The Skyfall loading screen stays visible until the screen's images and fonts settle, with a 15-second fallback for stalled requests.
+
+The character picker keeps the original resolution. Match pilots use 256-pixel cells and pickups use 192-pixel cells. Platforms and pond art use 1152 × 384 textures. Low, Medium and reduced motion skip the animated pond texture. On connections without a browser data saver signal, the lobby begins loading the game module and match textures in preparation for play. Guests see their selected character during match loading.
 
 The match loader follows Phaser asset progress. Health and fuel use the selected pilot portrait and separate angled gauges. The timer shows the mode. Ammo moves from the lower right on desktop to the upper right on touch layouts, with a separate reload button beside the right stick. The scoreboard and results use the same ranked roster. Portrait lobbies omit empty seats to keep actions visible. Audio, Controls, Graphics and General are accessible in a modal. Voice is opt-in and latency appears for guests who enable the readout. Individual mute and remote speaker indicators remain design goals.
 

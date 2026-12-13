@@ -29,7 +29,13 @@ Controls supports letter and digit shortcuts. Assigning a used key swaps the two
 
 Run `npm run build` and publish only `dist/client` to Netlify. The included redirect serves invite links. Firebase rules for the separate reminimilitia project are in database.rules.json. Test changes with `firebase emulators:exec --only database --project demo-reminimilitia "node rules.test.mjs"` before publishing. For local integration testing only, build with VITE_ROOM_EMULATOR=1 and run the Auth and Database emulators. Rebuild without that flag before deploying.
 
+## Artwork
+
+The production build uses the WebP and AVIF files in `src/art`. Run `node scripts/encode-art.mjs` with FFmpeg, libwebp and libaom to regenerate them. The startup art uses `design/concepts-02/loading.png`. Other originals live in `design/production`. Pass asset names to update individual files, for example `node scripts/encode-art.mjs base supplies`. Hosting and normal development do not require FFmpeg.
+
 ## Checks
+
+- After `npm run build`, run `node opening.mjs` to check the home and invite downloads, repeat visits, delayed images and missing artwork against the local production build.
 
 - `node landscape.mjs` checks the rotated touch layout, dropdown spacing and joystick direction on the local server. Set URL if it differs from http://localhost:3017.
 

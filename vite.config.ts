@@ -5,6 +5,12 @@ import tailwind from "@tailwindcss/vite";
 import { signal } from "./signaling.ts";
 export default defineConfig({
   server: { port: 3000 },
+  // Skyfall uses its own simulation and doesn't need Phaser's Matter engine.
+  resolve: {
+    alias: [
+      { find: /^phaser$/, replacement: "phaser/dist/phaser-arcade-physics.js" },
+    ],
+  },
   plugins: [
     {
       name: "local-signal",

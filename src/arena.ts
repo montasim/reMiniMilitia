@@ -1,3 +1,7 @@
+import springUrl from "./art/spring.webp";
+import suppliesUrl from "./art/supplies.webp";
+import baseUrl from "./art/base.webp";
+import ledgeUrl from "./art/ledge.webp";
 import { gameAxes } from "./landscape";
 import type { Preferences } from "./preferences";
 import { atmosphere, ripples, horizon } from "./valley";
@@ -10,6 +14,21 @@ import { W, H, ledges, blank, shoulder, underside } from "./game";
 import { drawPilot } from "./pilot";
 import { soundtrack } from "./audio";
 import type { Room } from "./room";
+function arenaArt(prefs: Preferences) {
+  return {
+    ledge: ledgeUrl,
+    body: baseUrl,
+    items: suppliesUrl,
+    ...(prefs.background && !prefs.reduced ? { spring: springUrl } : {}),
+  };
+}
+export function warmArena(prefs: Preferences) {
+  for (const url of Object.values(arenaArt(prefs))) {
+    const image = new Image();
+    image.fetchPriority = "low";
+    image.src = url;
+  }
+}
 export function mount(
   parent: HTMLElement,
   room: Room,
@@ -183,11 +202,11 @@ export function mount(
   parent.addEventListener("pointercancel", reset, opts);
   class Sky extends Phaser.Scene {
     private drawFrame?: () => void;
-    sky!: Phaser.GameObjects.Image;
-    vista!: Phaser.Textures.CanvasTexture;
+    sky?: Phaser.GameObjects.Image;
+    vista?: Phaser.Textures.CanvasTexture;
     sheet!: HTMLImageElement;
     atlas!: HTMLImageElement;
-    spring!: HTMLImageElement;
+    spring?: HTMLImageElement;
 
     cx = 0;
     cy = 0;
@@ -213,26 +232,28 @@ export function mount(
     }[] = [];
     preload() {
       this.load.on("progress", progress);
-      this.load.image("ledge", "/ledge.png");
-      this.load.image("body", "/base.png");
-      this.load.image("items", "/supplies.png");
-      this.load.image("spring", "/spring.png");
+      for (const [key, url] of Object.entries(arenaArt(prefs)))
+        this.load.image(key, url);
     }
     create() {
       this.atlas = this.textures
         .get("items")
         .getSourceImage() as HTMLImageElement;
-      this.spring = this.textures
-        .get("spring")
-        .getSourceImage() as HTMLImageElement;
       this.sheet = this.textures
         .get("body")
         .getSourceImage() as HTMLImageElement;
-      this.vista = this.textures.createCanvas("vista", 1024, 710)!;
-      this.sky = this.add.image(0, 0, "vista").setScale(2);
-      const stone = this.textures.createCanvas("cavern", W, H)!;
+      if (sceneryOn) {
+        this.spring = this.textures
+          .get("spring")
+          .getSourceImage() as HTMLImageElement;
+        this.vista = this.textures.createCanvas("vista", 1024, 710)!;
+        this.sky = this.add.image(0, 0, "vista").setScale(2);
+      }
+      // The cave starts at the deck. Avoid allocating a transparent sky above it.
+      const stone = this.textures.createCanvas("cavern", W, H - deck)!;
+      stone.context.translate(0, -deck);
       cavern(stone.context);
-      this.add.image(0, 0, "cavern").setOrigin(0);
+      this.add.image(0, deck, "cavern").setOrigin(0);
       for (const [x, y, w] of ledges) {
         if (y === deck || w === W) continue;
         this.add
@@ -306,10 +327,8 @@ export function mount(
         viewY = this.cy + amplitude * Math.cos(now * 0.16);
       cam.centerOn(viewX, viewY);
       // The opaque cave roof hides the entire sky below this line.
-      this.sky.setVisible(
-        sceneryOn && this.cy - cam.height / (2 * zoom) < deck + 102,
-      );
-      if (this.sky.visible) {
+      this.sky?.setVisible(this.cy - cam.height / (2 * zoom) < deck + 102);
+      if (this.sky?.visible && this.vista) {
         this.sky
           .setPosition(this.cx, this.cy)
           .setScale(Math.max(2, cam.width / zoom / 1024));
@@ -347,8 +366,8 @@ export function mount(
           x + w > this.cx - cam.width / (2 * zoom) &&
           y < this.cy + cam.height / (2 * zoom) &&
           y + h > this.cy - cam.height / (2 * zoom);
-        if (this.sky.visible) scenery(c, now, visible);
-        if (sceneryOn) atmosphere(c, now, this.spring, visible);
+        if (this.sky?.visible) scenery(c, now, visible);
+        if (this.spring) atmosphere(c, now, this.spring, visible);
         drawDrops(c, s.drops, players, now, this.atlas, visible);
         audio?.thrust(me.jet && !me.wait, me.vy);
         const pan = (x: number) => (x - me.x) / 500;
@@ -557,6 +576,7 @@ export function mount(
   }
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
+    loader: { imageLoadType: "HTMLImageElement" },
     parent,
     transparent: true,
     fps: { limit: prefs.limit },

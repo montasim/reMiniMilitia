@@ -1,3 +1,5 @@
+import { logo, useOpeningArt } from "./opening";
+import vista from "./art/vista.webp";
 import { gameAxes, syncFullscreen } from "./landscape";
 import { SettingsPanel } from "./SettingsPanel";
 import {
@@ -193,6 +195,9 @@ function Chat({ room, onSent }: { room: Room; onSent?: () => void }) {
 }
 export function App({ invite = "" }: { invite?: string }) {
   const [page, go] = useState(invite ? "Join room" : "");
+  const ready = useOpeningArt(
+    page === "Create room" || page === "Join room" || page === "Lobby",
+  );
   const [name, setName] = useState("Ace"),
     [skin, select] = useState(0),
     [minutes, time] = useState(5),
@@ -204,6 +209,25 @@ export function App({ invite = "" }: { invite?: string }) {
     [note, notify] = useState(""),
     [waiting, wait] = useState(false);
   const room = useRef<Room | null>(null);
+  const inLobby = page === "Lobby" && !room.current?.state;
+  useEffect(() => {
+    if (!inLobby) return;
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+    if (connection?.saveData) return;
+    let active = true;
+    void import("./arena")
+      .then(({ warmArena }) => {
+        if (active) warmArena(prefs);
+      })
+      .catch(() => {
+        /* Optional warmup. The match loads its own assets. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [inLobby, prefs]);
   const [, render] = useReducer((n) => n + 1, 0);
   useEffect(() => {
     const saved = readPreferences();
@@ -278,6 +302,7 @@ export function App({ invite = "" }: { invite?: string }) {
     save({ ...prefs, sound: !sound });
     if (!sound) tone(prefs);
   }
+  if (!ready) return null;
   const r = room.current;
   const playing = !!r?.state && !r.state.over;
   const modal = options ? (
@@ -342,7 +367,13 @@ export function App({ invite = "" }: { invite?: string }) {
                   </button>
                 )}
             </nav>
-            <img className="logo" src="/logo.png" alt="reMiniMilitia" />
+            <img
+              className="logo"
+              src={logo}
+              width={2172}
+              height={724}
+              alt="reMiniMilitia"
+            />
             <section className="actions">
               <button className="major gold" onClick={() => go("Create room")}>
                 <Plus />
@@ -394,7 +425,7 @@ export function App({ invite = "" }: { invite?: string }) {
                     </div>
                   ) : (
                     <section className="panel">
-                      <img className="strip" src="/vista.png" alt="Skyfall" />
+                      <img className="strip" src={vista} alt="Skyfall" />
                       <button
                         className="w-full"
                         onClick={async () => {
@@ -975,10 +1006,23 @@ function Arena({
       {stick(false)}
       {!loaded && (
         <div className="launch" role="status">
-          <Flight reduced={prefs.reduced} />
-          <img src="/logo.png" alt="reMiniMilitia" />
-          <progress max={1} value={progress} />
-          <h3>Loading Skyfall…</h3>
+          {room.id === 0 ? (
+            <>
+              <Flight reduced={prefs.reduced} />
+              <img src={logo} width={2172} height={724} alt="reMiniMilitia" />
+            </>
+          ) : (
+            <Avatar skin={room.profile.skin} />
+          )}
+          <div
+            className="loading-track"
+            role="progressbar"
+            aria-label="Loading"
+            aria-valuenow={Math.round(progress * 100)}
+          >
+            <i style={{ width: progress * 100 + "%" }} />
+          </div>
+          <h3>Loading</h3>
         </div>
       )}
       {loaded && p.wait > 0 && (

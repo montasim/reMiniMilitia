@@ -27,8 +27,11 @@ export function drawPilot(
   const walk = Math.sin(stride) * running;
   const bounce =
     Math.abs(walk) * 2 + Math.sin(now * 0.004) * 0.65 * (1 - running);
-  const ox = (p.skin % 4) * 443.5,
-    oy = Math.floor(p.skin / 4) * 443.5;
+  // Belt and foot positions use the original artwork's coordinate system.
+  const cell = sheet.naturalWidth / 4;
+  const sourceScale = cell / 443.5;
+  const ox = (p.skin % 4) * cell,
+    oy = Math.floor(p.skin / 4) * cell;
   const size = 60,
     scale = size / 443.5;
   const feet = p.skin < 4 ? 414 : 407;
@@ -90,10 +93,10 @@ export function drawPilot(
     const start = side < 0 ? 0 : 222;
     c.drawImage(
       sheet,
-      ox + start,
-      oy + split - 4,
-      222,
-      feet - split + 6,
+      ox + start * sourceScale,
+      oy + (split - 4) * sourceScale,
+      cell / 2,
+      (feet - split + 6) * sourceScale,
       start * scale - 30 - pivot,
       -0.6,
       222 * scale,
@@ -109,8 +112,8 @@ export function drawPilot(
     sheet,
     ox,
     oy,
-    443,
-    split + 7,
+    cell,
+    (split + 7) * sourceScale,
     -30,
     -split * scale,
     size,

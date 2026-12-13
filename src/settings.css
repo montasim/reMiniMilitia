@@ -9,7 +9,7 @@
   color: var(--cream);
   background:
     linear-gradient(115deg, #00112bd6, #082d49af),
-    url(/hangar.png) center/cover;
+    url(./art/hangar.webp) center/cover;
   padding: calc(3 * var(--game-vh)) calc(4 * var(--game-vw));
   overflow: hidden;
   --size: clamp(

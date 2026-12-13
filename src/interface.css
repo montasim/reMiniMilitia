@@ -40,7 +40,7 @@
 .cutout {
   position: absolute;
   inset: 0;
-  background: url(/flight.png) left center/200% 100% no-repeat;
+  background: url(./art/flight.webp) left center/200% 100% no-repeat;
 }
 .wing .cutout {
   background-position: right center;
@@ -418,13 +418,18 @@ header button,
   flex-direction: column;
   gap: calc(1.2 * var(--game-vh));
   padding: calc(4 * var(--game-vh));
-  background: #06233b url(/vista.png) center/cover;
+  background: #06233b url(./art/vista.webp) center/cover;
   pointer-events: none;
 }
 .launch img {
   position: absolute;
   top: 4%;
   width: min(calc(59 * var(--game-vw)), calc(100 * var(--game-vh)));
+}
+.launch > .avatar {
+  width: min(calc(45 * var(--game-vw)), calc(55 * var(--game-vh)));
+  margin-block: auto;
+  filter: drop-shadow(0 8px 5px #00163099);
 }
 .launch .lead {
   width: min(calc(32 * var(--game-vw)), calc(46 * var(--game-vh)));
@@ -436,13 +441,6 @@ header button,
   right: 23%;
   top: 35%;
 }
-.launch progress {
-  width: min(calc(55 * var(--game-vw)), calc(68 * var(--game-vh)));
-  height: calc(3 * var(--game-vh));
-  accent-color: var(--cyan);
-  z-index: 1;
-}
-.launch h3,
 .respawn {
   font: italic 900 calc(4 * var(--game-vh)) "Barlow Condensed";
   text-shadow: 0 3px 2px #021324;
@@ -809,7 +807,7 @@ header button,
 .shield-count i {
   width: 1.65em;
   aspect-ratio: 1;
-  background: url(/supplies.png) 100% 100%/400% 200%;
+  background: url(./art/supplies.webp) 100% 100%/400% 200%;
 }
 .toss kbd,
 .swap kbd {
@@ -937,7 +935,7 @@ header button,
   padding: 0.5em 0.7em;
   background:
     linear-gradient(90deg, #041836c9, #041836a8),
-    url(/vista.png) center 60% / cover;
+    url(./art/vista.webp) center 60% / cover;
   border-radius: 0.45em;
   border: 1px solid #2fbec6;
 }
