@@ -18,10 +18,10 @@ function Root() {
           content="width=device-width,initial-scale=1,viewport-fit=cover"
         />
         <title>reMiniMilitia</title>
-        <script dangerouslySetInnerHTML={{ __html: preloadOpening }} />
         <HeadContent />
       </head>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: preloadOpening }} />
         <Outlet />
         <div className="startup" role="status">
           <strong aria-hidden="true">
