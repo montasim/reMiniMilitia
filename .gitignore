@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.tools/
+.netlify/
+*.log
+.env*
+*.png
+
+!public/*.png
+.tanstack/
+.output/
+
+!design/concepts-*/*.png
+/design/*.zip
