@@ -20,6 +20,23 @@
   right: 5%;
   top: 10%;
 }
+/* Anchor the home pilots by their centers, independently of the flight animation. */
+@media (orientation: landscape), (pointer: coarse) {
+  .home .flyer {
+    translate: -50% -50%;
+  }
+  .home .lead {
+    width: min(calc(28 * var(--game-vw)), calc(46 * var(--game-vh)));
+    left: 53%;
+    top: 56%;
+  }
+  .home .wing {
+    width: min(calc(15 * var(--game-vw)), calc(25 * var(--game-vh)));
+    left: 75%;
+    right: auto;
+    top: 29%;
+  }
+}
 .cutout {
   position: absolute;
   inset: 0;
@@ -481,12 +498,12 @@ header button,
     top: max(8%, 58px);
   }
   .home .lead {
-    width: min(calc(60 * var(--game-vw)), calc(32 * var(--game-vh)));
+    width: min(calc(43 * var(--game-vw)), calc(24 * var(--game-vh)));
     top: 21%;
     left: 14%;
   }
   .home .wing {
-    width: min(calc(38 * var(--game-vw)), calc(22 * var(--game-vh)));
+    width: min(calc(26 * var(--game-vw)), calc(15 * var(--game-vh)));
     top: 18%;
     right: 4%;
   }
@@ -709,12 +726,12 @@ header button,
     font-size: min(calc(6 * var(--game-vw)), calc(3 * var(--game-vh)));
   }
   .home .lead {
-    left: 7%;
-    top: 23%;
+    left: 18%;
+    top: 27%;
   }
   .home .wing {
     top: 20%;
-    right: 3%;
+    right: 10%;
   }
 }
 @media (max-height: 690px) and (orientation: portrait) and (not (pointer: coarse)) {
@@ -722,7 +739,7 @@ header button,
     top: 22%;
   }
   .home .lead {
-    width: calc(28 * var(--game-vh));
+    width: calc(22 * var(--game-vh));
     top: 24%;
   }
   .home .actions {
